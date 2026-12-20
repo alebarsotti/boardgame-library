@@ -1,6 +1,10 @@
 {
   "version": 1,
   "entries": {
+    "302520:summary": {"sourceHash": "48e73964f473e26a809d1c2e782cdc3badea70ee619fad29e49444c193c286ee", "es": "Juego de comunicación en el que se dan pistas de una o dos palabras para que los demás encuentren un tono entre los 480 colores del tablero. Cuanto más cerca queden las respuestas del tono buscado, más puntos se ganan."},
+    "366013:summary": {"sourceHash": "aa7be73d829497cc7ba237c3fe08db4a3b4c90d6908c072423f56f0a7b7a919f", "es": "Juego de carreras de autos en el que se administran las cartas de la mano para ganar posiciones y cruzar primero la meta. Hay que controlar la velocidad para evitar que se recaliente el motor y elegir mejoras que permitan mantener el ritmo en las curvas."},
+    "436904:summary": {"sourceHash": "121c691b340d47636e58149b514c9851197bccebcbac4cb4af26c08792fcdb9a", "es": "Segunda expansión de Heat. Incluye el campeonato de 1965, chicanas, túneles, nuevas cartas de evento y un alerón delantero para aprovechar la estela de otros autos. Suma un piloto violeta para jugar de a siete, o de a ocho con la expansión Heavy Rain."},
+    "453526:summary": {"sourceHash": "4248658b42bff50d928d4fe781dcd460a827b48c3af92eb3102570d53233cfc9", "es": "Juego de deducción en el que cada jugador intenta descubrir los cinco números ocultos en su soporte. Todos pueden ver las fichas ajenas y usan preguntas, notas y las fichas reveladas durante la partida para descartar posibilidades."},
     "161970:summary": {"sourceHash": "e0f67cab662f9fe3a8669ffb2a82693a18253f532412b4afe23030b887dafd17", "es": "Juego de deducción y colocación de trabajadores que se desarrolla en seis rondas. Los jugadores eligen el orden de turno, programan acciones y experimentan con ingredientes mediante una aplicación que genera reglas de alquimia distintas para cada partida."},
     "271320:summary": {"sourceHash": "6c2a2827af2ff8732b1d3ab894aa866352c252f57933086f7ce23c9742cfa08f", "es": "Juego ambientado en la Borgoña de la Francia medieval. Cada jugador dirige un pequeño principado y busca desarrollarlo construyendo asentamientos y castillos, comerciando por el río, explotando minas de plata y aprovechando el conocimiento de los viajeros."},
     "420087:summary": {"sourceHash": "1b23c82b98312b67ebdaa093aa0de75d447a9dbb30e0482eff86d3e9a252e8b6", "es": "Juego de cartas de tentar a la suerte en el que hay una carta con el número 1, dos con el 2 y así sucesivamente, además de cartas especiales. Se puede asegurar la puntuación antes de pasarse o arriesgar para revelar siete números distintos y obtener una bonificación."},
@@ -25,7 +29,7 @@
     "377715:summary": {"sourceHash": "d430fbe361bee7fa1fb8b4902e7976c2f9a10087cc9ae7841bf7ddf163b49f3a", "es": "Expansión de Mille Fiori que permite seguir navegando por la ciudad, conocer figuras destacadas y crear obras maestras de vidrio. Añade un tablero que extiende la ruta de navegación, cartas del Dogo y la influencia de la Signoria."},
     "244992:summary": {"sourceHash": "5e5c4546b28047ba24f7528851b32a14f0058d4bb86ea0f57960fbc644bac5d8", "es": "Más que un juego, The Mind es un experimento y una experiencia de equipo: no se puede intercambiar información, pero los jugadores deben sincronizarse para superar todos los niveles."},
     "160477:summary": {"sourceHash": "e522049f8521d481392236df4c058e625de171d0da43c2083b08a8f7aeda8d30", "es": "Juego abstracto de información perfecta para dos jugadores con preparación inicial aleatoria. En un tablero de 5×5, cada bando comienza con cinco peones y su peón principal en el centro."},
-    "206931:summary": {"sourceHash": "da1d406a3e1d3edae3d90469891f41684205695600fe96d4e15d49af956a5e9c", "es": "Juego de marcar y escribir en el que completar una columna antes que los demás otorga más puntos. También hay bonificaciones por completar todas las casillas de un color; termina cuando alguien completa dos colores, con opción de jugar un Encore!"},
+    "206931:summary": {"sourceHash": "48b03c1ddee8652ee6dbe3a25d8c326d879bab39cb7b44165622ba7dd6f99469", "es": "Completar una columna antes que los demás otorga más puntos. También hay bonificaciones por marcar todas las casillas de un color. La partida termina cuando alguien completa todas las casillas de dos colores."},
     "180974:summary": {"sourceHash": "ff168e9eea7c81a9c3d1e33876504cc57f2df7499afaf89a718e554a03a84944", "es": "Juego para dos a cuatro jugadores de Horrible Guild, diseñado por Lorenzo Silva, Andrea Crespi y Stefano Castelli."},
     "203542:summary": {"sourceHash": "db5bba9843f278619bb90a3128fc4d079124a508ea60f9cb1e1aa67fc256bd89", "es": "Expansión de Potion Explosion que introduce un ingrediente fantasmal: el ectoplasma. Nuevos profesores enseñan a manipularlo con seguridad para elaborar poderosas pociones."},
     "305682:summary": {"sourceHash": "9e5123d05726d8086a841e755e712f89d0b3fe9f89c8337a35b342d57ca361f5", "es": "Juego de tirar y escribir en el que los jugadores compiten por conseguir más estrellas mediante minijuegos durante tres rondas. En cada turno se tiran dos dados y todos usan los resultados en sus cartas de reino para generar recursos y sumar estrellas."},
@@ -98,7 +102,7 @@
       "es": "Juego de estrategia en el que los jugadores optimizan rutas de vuelo para asegurar néctar para su colmena. Compiten con las demás abejas por objetivos públicos y privados, mientras planifican y almacenan el néctar."
     },
     "224517:summary": {
-      "sourceHash": "da2149fcde71a04b7d66c24969dfcf97eb5f22d655ed7e3d32b84569951d32f2",
+      "sourceHash": "767f2bb75ceb3834b05f518d5a99d9880e5f6036cc47b334c4c25eefce575fe6",
       "es": "Secuela de Brass, este juego de estrategia económica narra la competencia entre emprendedores de Birmingham durante la Revolución Industrial, entre 1770 y 1870."
     },
     "364405:summary": {
@@ -238,7 +242,7 @@
       "es": "Tras la desaparición de un amigo en las catacumbas de París, los jugadores emprenden una búsqueda por el laberinto subterráneo. Deben encontrarlo a tiempo y escapar de un mundo de oscuros misterios."
     },
     "226522:summary": {
-      "sourceHash": "38c6deed7274014e4ce02fe18b09dacf44a5dc63a7ef29def52f9f3a97e6abec",
+      "sourceHash": "1d71dca0e2c3e4f83c57e0c892ef75e21182953cad8c31b36b152d6fedebc191",
       "es": "Entrega de dificultad alta de la serie EXIT. Solo se puede jugar una vez: para resolver los enigmas hay que escribir, doblar y cortar los materiales, lo que permite acertijos especialmente variados."
     },
     "341583:summary": {
@@ -390,7 +394,7 @@
       "es": "Juego de cartas de colección de conjuntos similar al rummy. En cada turno se arma la mano, se pueden jugar cartas por su efecto y se decide si terminar la ronda o dar a los rivales otra oportunidad. La partida termina al llegar a 30, 35 o 40 puntos según la cantidad de jugadores."
     },
     "244522:summary": {
-      "sourceHash": "830379ae599a30b267f04cc61e1af833b82447e454fb418bc925dc84e3c92a65",
+      "sourceHash": "5c55aad023e38385cf436c1889b6723145ee96f824f2373ed4123085ecd0656c",
       "es": "Juego de dados en el que se eligen con astucia los dados para marcarlos en áreas de colores de la hoja de puntuación y encadenar oportunidades de puntos. Los dados no usados de valor menor quedan disponibles para los demás jugadores."
     },
     "269210:summary": {
