@@ -38,7 +38,7 @@ The current dataset model includes collection metadata plus per-game fields such
 
 ## Current User-Facing Capabilities
 
-- Search games by text
+- Search Explorar (Browse) and Archivo (Archive) by original and localized titles, categories and mechanics in either language, and notes. Search ignores case, accents, and extra spaces.
 - Filter by players, best player count, duration, weight, language dependence, and age band
 - Switch between owned collection and archive views
 - Sort results by name, rating, rank, weight, or time

@@ -900,7 +900,7 @@ function ensureDetailsDialogOpen() {
 }
 
 function bindEvents() {
-  elements.searchInput.addEventListener("input", (event) => setFilter("search", event.target.value.trim().toLowerCase()));
+  elements.searchInput.addEventListener("input", (event) => setFilter("search", event.target.value));
   elements.filtersPanel.addEventListener("click", handleFilterControlClick);
   elements.filtersPanel.addEventListener("change", handleFilterControlChange);
   elements.viewFilter.addEventListener("click", handleFilterControlClick);
@@ -2003,11 +2003,12 @@ async function loadData() {
 
 function normalizeDataset(data) {
   if (!data || !Array.isArray(data.games)) return data;
-  const games = data.games.map(normalizeGame);
+  const tagTranslations = normalizeTagTranslations(data.tagTranslations);
+  const games = data.games.map((game) => normalizeGame(game, tagTranslations));
   const recentIds = new Set(selectRecentHighlightGames(games).map((game) => game.id));
   return {
     ...data,
-    tagTranslations: normalizeTagTranslations(data.tagTranslations),
+    tagTranslations,
     games: games.map((game) => ({
       ...game,
       isNew: recentIds.has(game.id)
@@ -2030,18 +2031,21 @@ function getTagLabel(value) {
   return state.data?.tagTranslations?.[source] || source;
 }
 
-function normalizeGame(game) {
+function normalizeGame(game, tagTranslations) {
   const acquisitionDate = typeof game.acquisitionDate === "string" ? game.acquisitionDate.trim() : "";
   const physicalLanguages = parseLanguageList(game.versionLanguages);
+  const categories = Array.isArray(game.categories) ? game.categories : [];
+  const mechanics = Array.isArray(game.mechanics) ? game.mechanics : [];
   return {
     ...game,
     recommendedPlayers: toPlayerArray(game.recommendedPlayers),
     bestPlayers: toPlayerArray(game.bestPlayers),
-    categories: Array.isArray(game.categories) ? game.categories : [],
-    mechanics: Array.isArray(game.mechanics) ? game.mechanics : [],
+    categories,
+    mechanics,
     tags: Array.isArray(game.tags) ? game.tags : [],
     summary: normalizeLocalizedContent(game.summary),
     description: normalizeLocalizedContent(game.description),
+    searchText: buildGameSearchText(game, [...categories, ...mechanics], tagTranslations),
     bggItemType: typeof game.bggItemType === "string" ? game.bggItemType : "",
     dependencyType: typeof game.dependencyType === "string" ? game.dependencyType : "",
     requiresGameId: Number.isFinite(Number(game.requiresGameId)) ? Number(game.requiresGameId) : null,
@@ -2055,6 +2059,26 @@ function normalizeGame(game) {
       ? game.expansionIds.map((item) => Number(item)).filter((item) => Number.isFinite(item))
       : []
   };
+}
+
+function normalizeForSearch(value) {
+  return value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "")
+    .replace(/[\p{White_Space}\u001c-\u001f\ufeff]+/gu, " ").trim();
+}
+
+function buildGameSearchText(game, tags, tagTranslations) {
+  const localNames = state.nameOverrides?.[game.id];
+  // Older datasets omit curated names and translated tags from searchText.
+  return normalizeForSearch([
+    game.searchText,
+    game.name,
+    game.originalName,
+    game.nameOverrides?.es,
+    game.nameOverrides?.en,
+    localNames?.es,
+    localNames?.en,
+    ...tags.map((tag) => tagTranslations[tag])
+  ].join(" "));
 }
 
 function toPlayerArray(value) {
@@ -2136,7 +2160,9 @@ function syncStickyOffsets() {
 }
 
 function syncControls() {
-  elements.searchInput.value = state.filters.search;
+  if (elements.searchInput.value !== state.filters.search) {
+    elements.searchInput.value = state.filters.search;
+  }
   elements.gamesGrid.classList.toggle("list-view", state.filters.view === "list");
 }
 
@@ -2154,12 +2180,13 @@ function getEffectiveSection() {
 
 function getFilteredGames() {
   const section = getEffectiveSection();
+  const searchKey = normalizeForSearch(state.filters.search);
   return state.data.games
     .filter((game) => {
       if (shouldHideFromBrowse(game)) return false;
       if (section === "owned" && !game.own) return false;
       if (section === "archive" && !game.prevOwned) return false;
-      if (state.filters.search && !game.searchText.includes(state.filters.search)) return false;
+      if (searchKey && !game.searchText.includes(searchKey)) return false;
       if (state.filters.players) {
         const requested = Number(state.filters.players);
         if (!(game.minPlayers <= requested && getEffectiveMaxPlayers(game) >= requested)) return false;
@@ -3305,7 +3332,8 @@ function renderResultsSummary() {
 function renderActiveFilters() {
   const copy = translations[state.language];
   const tags = [];
-  if (state.filters.search) tags.push({ key: "search", icon: "search", label: copy.filterSearch, value: state.filters.search });
+  const search = state.filters.search.trim();
+  if (search) tags.push({ key: "search", icon: "search", label: copy.filterSearch, value: search });
   if (state.filters.players) tags.push({ key: "players", icon: "players", label: copy.filterPlayers, value: state.filters.players === "5" ? "5+" : getFilterValueLabel("players", state.filters.players) });
   if (Array.isArray(state.filters.duration)) state.filters.duration.forEach((value) => tags.push({ key: "duration", icon: "time", label: copy.filterDuration, value: getFilterValueLabel("duration", value), filterValue: value }));
   if (Array.isArray(state.filters.weight)) state.filters.weight.forEach((value) => tags.push({ key: "weight", icon: "weight", label: copy.filterWeight, value: getFilterValueLabel("weight", value), filterValue: value }));
@@ -4135,7 +4163,7 @@ function buildRandomContext() {
 function buildRandomFiltersSnapshot(scope = state.lastWorkspacePage === "archive" ? "archive" : "browse") {
   return {
     section: scope === "archive" ? "archive" : "owned",
-    search: state.filters.search || "",
+    search: sanitizeRouteFilterValue("search", state.filters.search),
     players: state.filters.players || "",
     duration: Array.isArray(state.filters.duration) ? [...state.filters.duration] : [],
     weight: Array.isArray(state.filters.weight) ? [...state.filters.weight] : [],
@@ -4152,7 +4180,7 @@ function serializeRandomContext(scope, filtersSnapshot) {
   return JSON.stringify({
     scope,
     section: filtersSnapshot.section,
-    search: filtersSnapshot.search,
+    search: normalizeForSearch(filtersSnapshot.search),
     players: filtersSnapshot.players,
     duration: filtersSnapshot.duration,
     weight: filtersSnapshot.weight,

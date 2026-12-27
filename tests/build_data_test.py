@@ -5,8 +5,11 @@ import unittest
 from pathlib import Path
 
 from scripts.build_data import (
+    DEFAULT_OUTPUT_PATH,
+    DEFAULT_SCRIPT_OUTPUT_PATH,
     apply_image_overrides,
     apply_translations,
+    build_payload,
     build_translation_work,
     get_tag_translation_work,
     load_tag_translations,
@@ -57,6 +60,56 @@ class BuildDataTests(unittest.TestCase):
             path.write_text(json.dumps({"version": 0, "entries": {"Card Game": "Juego de cartas"}}), encoding="utf-8")
             with self.assertRaises(ValueError):
                 load_tag_translations(path)
+
+    def test_search_index_includes_bilingual_names_tags_and_existing_text(self):
+        row = {
+            "objectid": "42",
+            "objectname": "Nombre de colección",
+            "own": "1",
+            "version_nickname": "Edición de viaje",
+            "privatecomment": "Anotación\u00a0\t de prueba",
+        }
+        existing = {
+            "id": 42,
+            "originalName": "Original Title",
+            "categories": ["Adventure"],
+            "mechanics": ["Dice Rolling"],
+            "summary": {"en": "English summary.", "es": ""},
+            "description": {"en": "English description.", "es": ""},
+        }
+        payload = build_payload(
+            [row],
+            {"42": {"es": "Cazabombas", "en": "English Override"}},
+            {},
+            "",
+            False,
+            Path("."),
+            DEFAULT_OUTPUT_PATH,
+            {"games": [existing]},
+            translations={
+                "42:summary": {
+                    "sourceHash": source_text_hash("English summary."),
+                    "es": "Resu\u0301men traducido.",
+                }
+            },
+            tag_translations={"Adventure": "Aventura", "Dice Rolling": "Tirada de dados"},
+        )
+        game = payload["games"][0]
+        for phrase in (
+            "nombre de coleccion", "original title", "cazabombas", "english override",
+            "edicion de viaje", "anotacion de prueba", "english summary",
+            "resumen traducido", "english description", "adventure", "aventura",
+            "dice rolling", "tirada de dados",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, game["searchText"])
+        self.assertEqual(game["categories"], ["Adventure"])
+        self.assertEqual(game["mechanics"], ["Dice Rolling"])
+
+    def test_published_data_formats_are_in_sync(self):
+        json_payload = DEFAULT_OUTPUT_PATH.read_text(encoding="utf-8").strip()
+        script_payload = DEFAULT_SCRIPT_OUTPUT_PATH.read_text(encoding="utf-8").strip()
+        self.assertEqual(script_payload, f"window.__BGG_LIBRARY_DATA__ = {json_payload};")
 
 
 if __name__ == "__main__":

@@ -75,6 +75,8 @@ Descriptions are optional. By default, export work contains summaries only. Add 
 
 Categories and mechanics use English BGG values internally so filters and shared URLs are stable. The UI translates only the displayed label in Spanish.
 
+The search index includes both BGG values and their Spanish labels, as well as original and curated titles. The builder writes the same index to both runtime files.
+
 When BGG introduces a new category or mechanic, the strict build exits non-zero and writes it to `generated/tag-translation-work.json`. Add each translation to `data/tag-translations.json`:
 
 ```json
