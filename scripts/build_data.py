@@ -10,6 +10,7 @@ import re
 import sys
 import tempfile
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -205,7 +206,9 @@ def unique_list(values: list[str]) -> list[str]:
 
 
 def normalize_for_search(value: str) -> str:
-    return re.sub(r"\s+", " ", value).strip().lower()
+    decomposed = unicodedata.normalize("NFD", value.lower())
+    unaccented = "".join(char for char in decomposed if not unicodedata.category(char).startswith("M"))
+    return re.sub(r"[\s\ufeff]+", " ", unaccented).strip()
 
 
 def make_localized_text(en: str = "", es: str = "") -> dict[str, str]:
@@ -235,19 +238,23 @@ def iter_text_values(value: Any) -> list[str]:
     return []
 
 
-def new_search_tokens(game: dict[str, Any]) -> str:
+def new_search_tokens(game: dict[str, Any], tag_translations: dict[str, str]) -> str:
+    categories = game.get("categories", [])
+    mechanics = game.get("mechanics", [])
     parts: list[str] = []
     for value in (
         game.get("name", ""),
         game.get("originalName", ""),
+        game.get("nameOverrides", {}),
         game.get("versionNickname", ""),
         game.get("versionPublishers", ""),
         game.get("versionLanguages", ""),
         game.get("notes", ""),
         game.get("summary", ""),
         game.get("description", ""),
-        " ".join(game.get("categories", [])),
-        " ".join(game.get("mechanics", [])),
+        " ".join(categories),
+        " ".join(mechanics),
+        " ".join(tag_translations.get(tag, "") for tag in [*categories, *mechanics]),
         " ".join(game.get("tags", [])),
         " ".join(str(item) for item in game.get("recommendedPlayers", [])),
         " ".join(str(item) for item in game.get("bestPlayers", [])),
@@ -634,7 +641,6 @@ def build_game_from_row(row: dict[str, str], name_overrides: dict[str, Any]) -> 
                 "en": str(override_entry.get("en", "") or ""),
             }
 
-    game["searchText"] = new_search_tokens(game)
     return game
 
 
@@ -970,7 +976,7 @@ def build_payload(
 
     for game in games:
         ensure_deterministic_localized_content(game)
-        game["searchText"] = new_search_tokens(game)
+        game["searchText"] = new_search_tokens(game, tag_translations)
 
     summary = {
         "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%S"),

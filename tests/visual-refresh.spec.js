@@ -12,6 +12,35 @@ async function getVisibleTitles(page) {
   );
 }
 
+async function useSearchFixture(page, preferences) {
+  const games = [
+    { id: 1, name: "7 Wonders Duel", own: true, maxPlayers: 2, searchText: "7 wonders duel" },
+    { id: 2, name: "Cartógrafos", originalName: "Cartographers", own: true,
+      maxPlayers: 1, searchText: "cartógrafos cartographers" },
+    { id: 3, name: "Caza Bombas", originalName: "Bomb Busters", nameOverrides: { es: "Cazabombas" },
+      own: true, maxPlayers: 2, searchText: "caza bombas bomb busters" },
+    { id: 4, name: "Dados de viaje", originalName: "Travel Dice", prevOwned: true, maxPlayers: 2,
+      categories: ["Adventure"], mechanics: ["Dice Rolling"], searchText: "dados de viaje travel dice adventure dice rolling nota de café" },
+    { id: 5, name: "Otro juego", originalName: "Another Game", prevOwned: true, maxPlayers: 2,
+      searchText: "otro juego another game" }
+  ].map((game) => ({ minPlayers: 1, ...game }));
+  await page.addInitScript(({ games, preferences }) => {
+    Object.defineProperty(window, "__BGG_LIBRARY_DATA__", {
+      value: {
+        summary: { ownCount: 3, prevOwnedCount: 2, recommendations: { quick: 0 } },
+        games,
+        tagTranslations: { Adventure: "Aventura", "Dice Rolling": "Tirada de dados" }
+      }
+    });
+    localStorage.setItem("bgg-library-preferences-v4", JSON.stringify(preferences));
+    localStorage.setItem("bgg-library-name-overrides-v1", JSON.stringify({ 5: { en: "Saved Title", es: "Nombre guardado" } }));
+  }, { games, preferences });
+}
+
+async function getSearchResultIds(page) {
+  return page.evaluate(() => state.filteredGames.map((game) => game.id).sort((a, b) => a - b));
+}
+
 async function openPageByNav(page, label) {
   await page.getByRole("button", { name: label, exact: true }).click();
 }
@@ -137,10 +166,124 @@ test("active filter chips remove individual values and update the route", async 
   await expect(page).toHaveURL(/#\/browse\?duration=standard&weight=light%2Cheavy&sort=name&dir=asc&view=grid$/);
 });
 
+test("search preserves spaces and caret while typing and survives a shared route", async ({ page }) => {
+  await useSearchFixture(page, { language: "es", theme: "light" });
+  await page.goto(`${appUrl}#/browse?players=2`);
+  const search = page.getByRole("searchbox", { name: "Buscar" });
+  const title = "7 Wonders Duel";
+  const cardTitle = page.locator("#games-grid .game-card__title");
+  await expect(page.locator("body")).toHaveAttribute("data-theme", "light");
+
+  await search.pressSequentially(title);
+  await expect(search).toHaveValue(title);
+  await expect(cardTitle).toHaveText([title]);
+  expect(await getSearchResultIds(page)).toEqual([1]);
+
+  await search.fill("7 Wnders Duel");
+  await search.evaluate((input) => input.setSelectionRange(3, 3));
+  await search.pressSequentially("o");
+  await expect(search).toHaveValue(title);
+  await expect(search).toBeFocused();
+  expect(await search.evaluate((input) => input.selectionStart)).toBe(4);
+
+  await search.fill("  7  WONDERS\u00a0Duel ");
+  await expect(search).toHaveValue("  7  WONDERS\u00a0Duel ");
+  expect(await getSearchResultIds(page)).toEqual([1]);
+  await search.fill(title);
+  await expect(page).toHaveURL(/search=7\+wonders\+duel&players=2/);
+  await page.reload();
+  await expect(search).toHaveValue("7 wonders duel");
+  await expect(cardTitle).toHaveText([title]);
+  expect(await getSearchResultIds(page)).toEqual([1]);
+
+  await openPageByNav(page, "Azar");
+  await expect(page).toHaveURL(/#\/random\?search=7\+wonders\+duel&players=2$/);
+  expect(await getSearchResultIds(page)).toEqual([1]);
+  await page.goBack();
+  await expect(search).toBeVisible();
+  await expect(search).toHaveValue("7 wonders duel");
+
+  await search.fill(" ");
+  await expect(page.locator("[data-remove-filter='search']")).toHaveCount(0);
+  await search.fill("");
+  await expect(page.locator("[data-filter-key='players'][data-filter-value='2']")).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL(/#\/browse\?players=2&/);
+  expect(await getSearchResultIds(page)).toEqual([1, 3]);
+});
+
+test("bilingual search matches accents and curated titles", async ({ page }) => {
+  await useSearchFixture(page, { language: "es" });
+  await page.goto(`${appUrl}#/browse`);
+  const search = page.getByRole("searchbox", { name: "Buscar" });
+  for (const query of ["cartografos", "cartógrafos", "Carto\u0301grafos", "Cartographers"]) {
+    await search.fill(query);
+    expect(await getSearchResultIds(page), query).toEqual([2]);
+  }
+  await search.fill("Cazabombas");
+  expect(await getSearchResultIds(page)).toEqual([3]);
+  await expect(page.locator("#games-grid .game-card__title")).toHaveText(["Cazabombas"]);
+});
+
+test("every displayed catalog title is searchable by ID in both languages and sections", async ({ page }) => {
+  await page.goto(`${appUrl}#/browse`);
+  for (const language of ["es", "en"]) {
+    await page.locator("#page-nav [data-page='settings']").click();
+    await page.locator(`[data-language='${language}']`).click();
+    for (const section of ["browse", "archive"]) {
+      await page.locator(`#page-nav [data-page='${section}']`).click();
+      await expect(page.locator("#games-grid .game-card").first()).toBeVisible();
+      const misses = await page.evaluate(() => {
+        const titles = [...document.querySelectorAll("#games-grid .game-card__title")];
+        const games = state.filteredGames;
+        const previousSearch = state.filters.search;
+        try {
+          return games.flatMap((game, index) => {
+            const title = titles[index].textContent;
+            state.filters.search = title;
+            return getFilteredGames().some(({ id }) => id === game.id) ? [] : [{ id: game.id, title }];
+          });
+        } finally {
+          state.filters.search = previousSearch;
+        }
+      });
+      expect(misses, `${language} ${section}`).toEqual([]);
+    }
+  }
+});
+
 test.describe("mobile smoke", () => {
   test.use({
     ...mobileDevice,
     colorScheme: "dark"
+  });
+
+  test("archive search matches both labels and notes and keeps BGG tag links", async ({ page }) => {
+    await useSearchFixture(page, { language: "en", theme: "dark" });
+    await page.goto(`${appUrl}#/archive`);
+    await expect(page.locator("body")).toHaveAttribute("data-theme", "dark");
+    await page.locator("#open-filters").click();
+    const search = page.getByRole("searchbox", { name: "Search" });
+    for (const query of ["Dice Rolling", "Tirada de dados", "Adventure", "Aventura", "nota de cafe"]) {
+      await search.fill(query);
+      expect(await getSearchResultIds(page), query).toEqual([4]);
+    }
+    await search.fill("Saved Title");
+    expect(await getSearchResultIds(page)).toEqual([5]);
+    await search.fill("Nombre guardado");
+    await expect(page.locator("#games-grid .game-card__title")).toHaveText(["Saved Title"]);
+    await search.fill("Travel Dice");
+    await page.locator("#close-filters").click();
+    await openFirstDetail(page);
+    await page.locator("[data-detail-filter-key='category'][data-detail-filter-value='Adventure']").click();
+    await expect(page).toHaveURL(/category=Adventure/);
+    await openFirstDetail(page);
+    await page.locator("[data-detail-filter-key='mechanic'][data-detail-filter-value='Dice Rolling']").click();
+    await expect(page).toHaveURL(/mechanic=Dice\+Rolling/);
+    await page.locator("#open-filters").click();
+    await search.fill("Travel Dice");
+    await search.fill("");
+    await expect(page).toHaveURL(/#\/archive\?sort=name&dir=asc&view=grid&mechanic=Dice\+Rolling$/);
+    expect(await getSearchResultIds(page)).toEqual([4]);
   });
 
   test("mobile smoke covers footer, filters shortcut, and settings", async ({ page }) => {
