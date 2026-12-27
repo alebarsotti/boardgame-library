@@ -1,6 +1,7 @@
 const path = require("path");
 const { pathToFileURL } = require("url");
 const { test, expect, devices } = require("@playwright/test");
+const { games: catalog } = require("../data/games.json");
 const mobileDevice = { ...devices["iPhone 13"] };
 const appUrl = pathToFileURL(path.resolve(__dirname, "../index.html")).href;
 
@@ -35,6 +36,38 @@ async function useSearchFixture(page, preferences) {
     localStorage.setItem("bgg-library-preferences-v4", JSON.stringify(preferences));
     localStorage.setItem("bgg-library-name-overrides-v1", JSON.stringify({ 5: { en: "Saved Title", es: "Nombre guardado" } }));
   }, { games, preferences });
+}
+
+async function usePlayerCountFixture(page, { withSagradaExpansion = true, language = "es", theme = "light" } = {}) {
+  const games = [
+    { id: 246784, name: "Cryptid", own: true, minPlayers: 3, maxPlayers: 5 },
+    { id: 199561, name: "Sagrada", own: true, minPlayers: 1, maxPlayers: 4, bestPlayers: [4], expansionIds: [244262] },
+    { id: 244262, name: "Sagrada: 5-6 Player Expansion", nameOverrides: { es: "Sagrada: Expansión para 5-6 Jugadores" },
+      own: true, minPlayers: 5, maxPlayers: 6,
+      dependencyType: "expansion", requiresGameId: 199561, requiresGameName: "Sagrada" },
+    { id: 325414, name: "Large Table", own: true, minPlayers: 6, maxPlayers: 12 },
+    { id: 822, name: "Carcassonne", own: true, minPlayers: 2, maxPlayers: 4 },
+    { id: 400738, name: "Carcassonne: The Wonders of Humanity", own: true, minPlayers: 2, maxPlayers: 5,
+      dependencyType: "expansion", requiresGameName: "Carcassonne" },
+    { id: 428459, name: "Carcassonne: The Wonders of Humanity Set II", own: true, minPlayers: 2, maxPlayers: 4,
+      bggItemType: "boardgameexpansion", requiresGameName: "Carcassonne" },
+    { id: 7, name: "Archived Party Game", prevOwned: true, minPlayers: 6, maxPlayers: 15 }
+  ].filter((game) => withSagradaExpansion || game.id !== 244262);
+  await page.addInitScript(({ games, language, theme }) => {
+    const summary = {
+      ownCount: games.filter((game) => game.own).length,
+      prevOwnedCount: games.filter((game) => game.prevOwned).length,
+      recommendations: { quick: 0 }
+    };
+    Object.defineProperty(window, "__BGG_LIBRARY_DATA__", { value: { games, summary } });
+    localStorage.setItem("bgg-library-preferences-v4", JSON.stringify({ language, theme }));
+  }, { games, language, theme });
+}
+
+function randomCandidateCount(page) {
+  return page.locator("#random-page-summary .random-summary__metric").filter({
+    hasText: /Opciones posibles|Eligible candidates/
+  }).locator("strong");
 }
 
 async function getSearchResultIds(page) {
@@ -255,6 +288,74 @@ test.describe("mobile smoke", () => {
   test.use({
     ...mobileDevice,
     colorScheme: "dark"
+  });
+
+  test("exact and custom player counts survive history and preserve the archive draw source", async ({ page }) => {
+    await usePlayerCountFixture(page, { language: "en", theme: "dark" });
+    await page.goto(`${appUrl}#/browse`);
+    await expect(page.locator("body")).toHaveAttribute("data-theme", "dark");
+    await page.locator("#open-filters").click();
+    const preset = (count) => page.locator(`[data-filter-key="players"][data-filter-value="${count}"]`);
+    for (const count of [5, 6, 7, 8]) {
+      await preset(count).click();
+      await expect(preset(count)).toHaveAttribute("aria-pressed", "true");
+      await expect(page).toHaveURL(new RegExp(`players=${count}&`));
+      const results = await getSearchResultIds(page);
+      expect(results.includes(246784)).toBe(count === 5);
+      expect(results.includes(325414)).toBe(count >= 6);
+    }
+
+    const otherCount = page.locator("#players-filter summary");
+    await otherCount.click();
+    const countInput = page.getByRole("textbox", { name: "Number of players" });
+    for (const invalidValue of ["-1", "0", "9.5", "8"]) {
+      await countInput.fill(invalidValue);
+      await countInput.press("Enter");
+      await expect(countInput).toHaveAttribute("aria-invalid", "true");
+      await expect(countInput).toBeFocused();
+      await expect(page.getByText("Enter a whole number greater than 8.")).toBeVisible();
+      await expect(page).toHaveURL(/players=8&/);
+    }
+    await countInput.fill("12");
+    await countInput.press("Enter");
+    await expect(otherCount).toBeFocused();
+    await expect(otherCount).toHaveText("Other player count · 12");
+    await expect(preset("")).toHaveAttribute("aria-pressed", "false");
+    await page.locator("#close-filters").click();
+    await expect(page.locator('#active-filters [data-remove-filter="players"]')).toHaveText("Players: 12");
+    await expect(page.locator(".game-card__title")).toHaveText(["Large Table"]);
+
+    await page.goBack();
+    await expect(page).toHaveURL(/players=8&/);
+    await page.goForward();
+    await page.reload();
+    await expect(page).toHaveURL(/players=12&/);
+    await expect(page.locator(".game-card__title")).toHaveText(["Large Table"]);
+
+    await openPageByNav(page, "Archive");
+    await expect(page.locator(".game-card__title")).toHaveText(["Archived Party Game"]);
+    await page.locator("#toolbar-random").click();
+    await expect(page).toHaveURL(/#\/random\?scope=archive&players=12$/);
+    await expect(page.locator("#random-page-summary")).toContainText("This draw uses previously owned games.");
+    await expect(randomCandidateCount(page)).toHaveText("1");
+    const wizardOtherCount = page.locator("#random-page-content summary");
+    await expect(wizardOtherCount).toHaveText("Other player count · 12");
+    await wizardOtherCount.click();
+    await countInput.fill("8.0");
+    await page.getByRole("button", { name: "Apply", exact: true }).click();
+    await expect(countInput).toHaveAttribute("aria-invalid", "true");
+    await countInput.fill("13");
+    await countInput.press("Enter");
+    for (let step = 0; step < 4; step += 1) await page.locator("[data-wizard-next]").click();
+    await expect(page).toHaveURL(/#\/random\?scope=archive&players=13&step=4$/);
+    await page.reload();
+    await expect(page.locator('[data-wizard-edit="0"] strong')).toHaveText("13");
+    await expect(page.locator('[data-wizard-edit="3"] strong')).toHaveText(/^1 options?$/);
+    await page.locator("[data-wizard-draw]").click();
+    await expect(page.locator(".random-result-card h4")).toHaveText(["Archived Party Game"]);
+    await expect(page.locator(".random-history-entry__scope")).toHaveText("Archive");
+    await page.locator("#random-browse-action").click();
+    await expect(page).toHaveURL(/#\/archive\?players=13&/);
   });
 
   test("archive search matches both labels and notes and keeps BGG tag links", async ({ page }) => {
@@ -635,6 +736,106 @@ test("random interactions update hash and preserve workspace context", async ({ 
   await expect(page).toHaveURL(/#\/browse\?search=munchkin&sort=name&dir=asc&view=grid&rec=quick$/);
 });
 
+test("six-player review and collection use the same catalog candidates", async ({ page }) => {
+  const count = 6;
+  const owned = new Map(catalog.filter((game) => game.own).map((game) => [game.id, game]));
+  const isExpansion = (game) => game.dependencyType === "expansion" || game.bggItemType === "boardgameexpansion";
+  const fitsTable = (game) => game.minPlayers > 0 && game.minPlayers <= count && game.maxPlayers >= count;
+  const eligibleIds = [...owned.values()].filter((game) => !isExpansion(game) && (
+    fitsTable(game) || game.expansionIds?.some((id) => {
+      const expansion = owned.get(id);
+      return expansion && isExpansion(expansion) && fitsTable(expansion) && count > game.maxPlayers;
+    })
+  )).map((game) => game.id).sort((left, right) => left - right);
+
+  await page.goto(`${appUrl}#/browse`);
+  await page.locator('[data-filter-key="players"][data-filter-value="6"]').click();
+  expect(await getSearchResultIds(page)).toEqual(eligibleIds);
+  await expect(page.locator(".game-card__title").filter({ hasText: /^Cryptid$/ })).toHaveCount(0);
+  await page.locator("#toolbar-random").click();
+  await expect(page).toHaveURL(/#\/random\?players=6$/);
+  await expect(page.locator('[data-wizard-choice="6"]')).toHaveAttribute("aria-pressed", "true");
+  for (let step = 0; step < 4; step += 1) await page.locator("[data-wizard-next]").click();
+  await page.reload();
+  await expect(page).toHaveURL(/#\/random\?players=6&step=4$/);
+  await expect(page.locator("#random-page-summary")).toContainText("Explorar");
+  await expect(page.locator("#random-page-summary")).toContainText("Jugadores: 6");
+  await expect(randomCandidateCount(page)).toHaveText(String(eligibleIds.length));
+  await expect(page.locator(".random-wizard__count")).toContainText(String(eligibleIds.length));
+  await expect(page.locator('[data-wizard-edit="0"] strong')).toHaveText("6");
+});
+
+test("Sagrada names the owned expansion that enables six players in browse, detail, and the draw", async ({ page }) => {
+  await usePlayerCountFixture(page);
+  await page.goto(`${appUrl}#/browse?search=sagrada&players=6`);
+  const capacity = "1–4 con el juego base · 5–6 con expansión (Sagrada: Expansión para 5-6 Jugadores)";
+  await expect(page.locator(".game-card__title")).toHaveText(["Sagrada"]);
+  await expect(page.locator(".game-card .meta-pill--players")).toHaveText(capacity);
+  await openFirstDetail(page);
+  await expect(page.locator("#detail-summary-row .meta-pill--players")).toHaveText(capacity);
+  await expect(page.locator('[data-expansion-id="244262"]')).toContainText("Sagrada: Expansión para 5-6 Jugadores");
+  await page.locator("#details-close").click();
+  await page.goto(`${appUrl}#/random?search=sagrada&players=6&step=3`);
+  await page.locator("[data-wizard-next]").click();
+  await expect(randomCandidateCount(page)).toHaveText("1");
+  await page.clock.install();
+  await page.locator("[data-wizard-draw]").click();
+  await expect(page.locator(".random-stage__surface--revealing")).toBeVisible();
+  await page.goBack();
+  await page.clock.fastForward(1500);
+  await expect(page).toHaveURL(/players=6&step=3$/);
+  await expect(page.locator(".random-history-entry")).toHaveCount(0);
+  await page.locator("[data-wizard-next]").click();
+  await page.locator("[data-wizard-draw]").click();
+  await page.clock.fastForward(1500);
+  await expect(page.locator(".random-result-card h4")).toHaveText(["Sagrada"]);
+  await expect(page.locator(".random-result-card .meta-pill--players")).toHaveText(capacity);
+});
+
+test("a missing expansion removes the extra player capacity from browse and random", async ({ page }) => {
+  await usePlayerCountFixture(page, { withSagradaExpansion: false });
+  await page.goto(`${appUrl}#/random?search=sagrada&players=6&step=4`);
+  await expect(randomCandidateCount(page)).toHaveText("0");
+  await expect(page.locator("[data-wizard-draw]")).toBeDisabled();
+  await page.locator("#random-browse-action").click();
+  await expect(page.locator(".game-card__title")).toHaveCount(0);
+  await page.locator('[data-filter-key="players"][data-filter-value="4"]').click();
+  await expect(page.locator(".game-card__title")).toHaveText(["Sagrada"]);
+  await expect(page.locator(".game-card .meta-pill--players")).toHaveText("1-4");
+});
+
+test("unresolved expansions remain visible for consultation and stay out of draws and replacements", async ({ page }) => {
+  await usePlayerCountFixture(page);
+  await page.goto(`${appUrl}#/browse?search=carcassonne`);
+  expect(await getSearchResultIds(page)).toEqual([822, 400738, 428459]);
+  const expansions = page.locator(".game-card").filter({ hasText: "The Wonders of Humanity" });
+  await expect(expansions.locator(".game-card__subtitle")).toHaveText([
+    "Expansión - Requiere juego base: Carcassonne",
+    "Expansión - Requiere juego base: Carcassonne"
+  ]);
+  await expansions.first().locator("button").click();
+  await expect(page.locator(".detail-subtitle")).toContainText("Requiere juego base: Carcassonne");
+  await expect(page.locator(".detail-subtitle [data-base-game-id]")).toHaveCount(0);
+  await page.locator("#details-close").click();
+  await page.locator('[data-filter-key="players"][data-filter-value="5"]').click();
+  expect(await getSearchResultIds(page)).toEqual([400738]);
+  await page.goto(`${appUrl}#/random?search=carcassonne&players=5&step=4`);
+  await expect(randomCandidateCount(page)).toHaveText("0");
+  await expect(page.locator("[data-wizard-draw]")).toBeDisabled();
+
+  await page.goto(`${appUrl}#/random?search=carcassonne&step=4`);
+  await expect(randomCandidateCount(page)).toHaveText("1");
+  await page.locator("[data-wizard-draw]").click();
+  await expect(page.locator(".random-result-card h4")).toHaveText(["Carcassonne"]);
+  await page.locator('[data-random-result-veto="0"]').click();
+  await expect(randomCandidateCount(page)).toHaveText("0");
+  await expect(page.locator(".random-result-card--empty")).toBeVisible();
+  await expect(page.locator("[data-random-slot-retry]")).toBeDisabled();
+  await page.locator("[data-random-undo-veto]").click();
+  await page.locator("[data-random-slot-retry]").click();
+  await expect(page.locator(".random-result-card h4")).toHaveText(["Carcassonne"]);
+});
+
 test("guided random draw keeps other cards when one result is vetoed", async ({ page }) => {
   await page.goto(`${appUrl}#/random`, { waitUntil: "load" });
   await expect(page.locator("#random-page-content")).toContainText("¿Cuántas personas juegan?");
@@ -791,7 +992,7 @@ test("owned expansions can raise the base game's max players", async ({ page }) 
   await expect(page.locator(".game-card__title")).toContainText(["Pócimas y Brebajes"]);
   await openFirstDetail(page);
   await expect(page.locator("#detail-title")).toContainText("Pócimas y Brebajes");
-  await expect(page.locator("#detail-summary-row")).toContainText("2-5");
+  await expect(page.locator("#detail-summary-row")).toContainText("2–4 con el juego base · 5 con expansión");
 });
 
 test("Munchkin and its expansions expose the rules guide", async ({ page }) => {

@@ -39,14 +39,15 @@ The current dataset model includes collection metadata plus per-game fields such
 ## Current User-Facing Capabilities
 
 - Search Explorar (Browse) and Archivo (Archive) by original and localized titles, categories and mechanics in either language, and notes. Search ignores case, accents, and extra spaces.
-- Filter by players, best player count, duration, weight, language dependence, and age band
+- Filter by exact player count in Browse, Archive, and Random. Choose 1–8 or enter a whole number above 8. The count is saved in shared URLs, and the best player count is a separate preference filter.
+- See the base game's player range and which owned expansions support larger groups on game cards, in details, and in draw results.
 - Switch between owned collection and archive views
 - Sort results by name, rating, rank, weight, or time
 - Toggle gallery and list views
 - Hide resolved expansions from top-level browsing while surfacing them within the base game detail
 - Use recommendation shortcuts such as quick, duo, teaching-friendly, and heavy
 - Open a detail dialog for each game
-- Pick a random game from the currently filtered result set
+- Draw from the filtered Browse or Archive results and set the number of games per draw separately from the player count. Archive draws use previously owned games. Expansions with unresolved dependencies stay visible for reference and are excluded from draws and replacements.
 - Switch UI language between Spanish and English
 - Save UI preferences in the browser
 

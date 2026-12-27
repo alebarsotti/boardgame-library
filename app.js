@@ -5,6 +5,7 @@ const NAME_OVERRIDES_KEY = "bgg-library-name-overrides-v1";
 const RANDOM_HISTORY_LIMIT = 5;
 const RANDOM_REVEAL_MIN_MS = 900;
 const RANDOM_REVEAL_MAX_MS = 1400;
+const PLAYER_COUNT_PRESETS = 8;
 const RECENT_HIGHLIGHT_WINDOW_MONTHS = 6;
 const RECENT_HIGHLIGHT_MIN_ITEMS = 7;
 const RECENT_HIGHLIGHT_FILL_LIMIT_MONTHS = 18;
@@ -77,6 +78,10 @@ const translations = {
     searchLabel: "Buscar",
     searchPlaceholder: "Por nombre, tag o nota",
     playersLabel: "Jugadores",
+    otherPlayerCount: "Otra cantidad",
+    customPlayerCountLabel: "Cantidad de jugadores",
+    customPlayerCountError: "Ingresá un número entero mayor que 8.",
+    applyPlayerCount: "Aplicar",
     durationLabel: "Duración",
     weightLabel: "Peso",
     editionLanguageLabel: "Idioma",
@@ -134,6 +139,8 @@ const translations = {
     expansionRequiresBase: "Requiere juego base",
     expansionsTitle: "Expansiones",
     expansionsEmpty: "No hay expansiones vinculadas.",
+    basePlayerCapacity: "{range} con el juego base",
+    expansionPlayerCapacity: "{range} con expansión ({name})",
     notAvailable: "Sin dato",
     randomTitle: "La mesa acaba de decidir",
     randomBody: "Acá solo entran juegos que cumplen tus filtros activos.",
@@ -143,6 +150,7 @@ const translations = {
     randomSummaryCandidates: "Opciones posibles",
     randomSummaryWorkspace: "Tomado desde",
     randomSummaryCount: "Juegos por sorteo",
+    randomArchiveScopeNote: "El sorteo usa juegos que estuvieron en la colección. Consultá Explorar para ver la colección actual.",
     randomSummaryStale: "Los filtros cambiaron desde el último resultado. Hacé un nuevo sorteo para mantener el contexto alineado.",
     viewGridLabel: "Galería",
     viewListLabel: "Lista",
@@ -372,6 +380,10 @@ const translations = {
     searchLabel: "Search",
     searchPlaceholder: "By name, tag, or note",
     playersLabel: "Players",
+    otherPlayerCount: "Other player count",
+    customPlayerCountLabel: "Number of players",
+    customPlayerCountError: "Enter a whole number greater than 8.",
+    applyPlayerCount: "Apply",
     durationLabel: "Duration",
     weightLabel: "Weight",
     editionLanguageLabel: "Language",
@@ -429,6 +441,8 @@ const translations = {
     expansionRequiresBase: "Requires base game",
     expansionsTitle: "Expansions",
     expansionsEmpty: "No linked expansions.",
+    basePlayerCapacity: "{range} with the base game",
+    expansionPlayerCapacity: "{range} with expansion ({name})",
     notAvailable: "Not available",
     randomTitle: "The table has made a choice",
     randomBody: "Randomized only from games matching your active filters.",
@@ -437,6 +451,8 @@ const translations = {
     randomSummaryTitle: "Current scope",
     randomSummaryCandidates: "Eligible candidates",
     randomSummaryWorkspace: "Source workspace",
+    randomSummaryCount: "Games per draw",
+    randomArchiveScopeNote: "This draw uses previously owned games. Open Browse to see the current collection.",
     randomSummaryStale: "Filters changed since the last result. Draw again to keep the decision aligned with the current scope.",
     viewGridLabel: "Gallery",
     viewListLabel: "List",
@@ -903,6 +919,8 @@ function bindEvents() {
   elements.searchInput.addEventListener("input", (event) => setFilter("search", event.target.value));
   elements.filtersPanel.addEventListener("click", handleFilterControlClick);
   elements.filtersPanel.addEventListener("change", handleFilterControlChange);
+  bindCustomPlayerCount(elements.playersFilter);
+  bindCustomPlayerCount(elements.randomPageContent);
   elements.viewFilter.addEventListener("click", handleFilterControlClick);
   elements.sortFilter?.addEventListener("change", handleFilterControlChange);
   elements.sortDirectionFilter?.addEventListener("click", handleFilterControlClick);
@@ -922,7 +940,10 @@ function bindEvents() {
       writeRouteFromState();
     }
   });
-  document.querySelector("#open-filters").addEventListener("click", () => elements.filtersPanel.classList.add("is-open"));
+  document.querySelector("#open-filters").addEventListener("click", () => {
+    elements.filtersPanel.classList.add("is-open");
+    renderFilterControls();
+  });
   document.querySelector("#close-filters").addEventListener("click", () => elements.filtersPanel.classList.remove("is-open"));
   document.querySelector("#home-browse-action").addEventListener("click", () => setActivePage("browse"));
   document.querySelector("#home-random-action").addEventListener("click", () => setActivePage("random"));
@@ -1002,8 +1023,14 @@ function sanitizeRouteFilterValue(key, value) {
   const text = String(value || "").trim();
   if (!text) return "";
   if (key === "search") return text.toLowerCase();
+  if (key === "players") return normalizePlayerCount(text);
   const allowedValues = getRouteAllowedValues(key);
   return allowedValues.includes(text) ? text : "";
+}
+
+function normalizePlayerCount(value) {
+  const text = value.trim();
+  return /^\d+$/.test(text) ? text.replace(/^0+/, "") : "";
 }
 
 function sanitizeRouteFilterList(key, value) {
@@ -1713,13 +1740,77 @@ function renderStaticIconLabels() {
   });
 }
 
+function getPlayerCountOptions(anyLabel) {
+  return [["", anyLabel], ...Array.from({ length: PLAYER_COUNT_PRESETS }, (_, index) => {
+    const value = String(index + 1);
+    return [value, value];
+  })];
+}
+
+function renderCustomPlayerCount(id) {
+  const copy = translations[state.language];
+  const value = Number(state.filters.players) > PLAYER_COUNT_PRESETS ? state.filters.players : "";
+  const summary = value ? `${copy.otherPlayerCount} · ${value}` : copy.otherPlayerCount;
+  return `
+    <details class="custom-players" data-custom-players>
+      <summary>${escapeHtml(summary)}</summary>
+      <form class="custom-players__form" data-custom-players-form>
+        <label for="${id}">${escapeHtml(copy.customPlayerCountLabel)}</label>
+        <div class="custom-players__controls">
+          <input id="${id}" type="text" inputmode="numeric" value="${escapeAttribute(value)}" aria-describedby="${id}-error">
+          <button class="button button--ghost button--small" type="submit">${escapeHtml(copy.applyPlayerCount)}</button>
+        </div>
+        <p id="${id}-error" class="custom-players__error" aria-live="polite"></p>
+      </form>
+    </details>
+  `;
+}
+
+function bindCustomPlayerCount(container) {
+  container.addEventListener("submit", (event) => {
+    const form = event.target.closest("[data-custom-players-form]");
+    if (!form) return;
+    event.preventDefault();
+    const input = form.querySelector("input");
+    const value = normalizePlayerCount(input.value);
+    if (Number(value) <= PLAYER_COUNT_PRESETS) {
+      input.setAttribute("aria-invalid", "true");
+      form.querySelector(".custom-players__error").textContent = translations[state.language].customPlayerCountError;
+      input.focus();
+      return;
+    }
+    form.closest("details").open = false;
+    setFilter("players", value);
+    container.querySelector("[data-custom-players] summary")?.focus();
+  });
+  container.addEventListener("input", (event) => {
+    const form = event.target.closest("[data-custom-players-form]");
+    if (!form) return;
+    event.target.removeAttribute("aria-invalid");
+    form.querySelector(".custom-players__error").textContent = "";
+  });
+}
+
+function renderPlayerFilter(container, options) {
+  if (!container.firstElementChild) {
+    container.innerHTML = '<div class="players-presets"></div><div class="players-custom-control"></div>';
+  }
+  renderChoiceToggle(container.firstElementChild, "players", options, "players-presets");
+  const customControl = container.lastElementChild;
+  const signature = `${state.language}:${state.filters.players}`;
+  if (customControl.dataset.signature !== signature) {
+    customControl.innerHTML = renderCustomPlayerCount("workspace-player-count");
+    customControl.dataset.signature = signature;
+  }
+}
+
 function getFilterControlDefinitions() {
   const copy = translations[state.language];
   return {
     players: {
       style: "choice",
       toggleable: true,
-      options: [["", copy.anyCompact], ["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"], ["5", "5+"]]
+      options: getPlayerCountOptions(copy.anyCompact)
     },
     duration: {
       style: "multi",
@@ -1803,6 +1894,10 @@ function renderFilterControls() {
       renderSortDirectionToggle(container, definition.options);
       return;
     }
+    if (key === "players") {
+      renderPlayerFilter(container, definition.options);
+      return;
+    }
     if (definition.style === "choice") {
       renderChoiceToggle(container, key, definition.options, baseClass);
       return;
@@ -1819,7 +1914,7 @@ function renderFilterControls() {
 }
 
 function renderChoiceToggle(container, key, options, baseClass = "filter-control") {
-  const activeIndex = Math.max(0, options.findIndex(([value]) => value === state.filters[key]));
+  const activeIndex = options.findIndex(([value]) => value === state.filters[key]);
   container.className = `${baseClass} choice-toggle`;
   const optionsSignature = options.map(([value, label]) => `${value}:${label}`).join("|");
   const currentTrack = container.querySelector(".choice-toggle__track");
@@ -1852,7 +1947,7 @@ function renderChoiceToggle(container, key, options, baseClass = "filter-control
   }
   const track = container.querySelector(".choice-toggle__track");
   const buttons = [...container.querySelectorAll("[data-filter-key]")];
-  const activeButton = buttons.find((button) => (button.dataset.filterValue || "") === (state.filters[key] || "")) || buttons[0];
+  const activeButton = buttons[activeIndex];
   buttons.forEach((button) => {
     const value = button.dataset.filterValue || "";
     const label = options.find(([optionValue]) => optionValue === value)?.[1] || value;
@@ -1862,10 +1957,10 @@ function renderChoiceToggle(container, key, options, baseClass = "filter-control
     button.setAttribute("aria-label", label);
     button.setAttribute("title", label);
   });
-  if (track && activeButton) {
-    track.dataset.choiceActive = String(Math.max(0, buttons.indexOf(activeButton)));
-    track.style.setProperty("--choice-toggle-x", `${activeButton.offsetLeft - 3}px`);
-    track.style.setProperty("--choice-toggle-width", `${activeButton.offsetWidth}px`);
+  if (track) {
+    track.dataset.choiceActive = String(activeIndex);
+    track.style.setProperty("--choice-toggle-x", `${activeButton ? activeButton.offsetLeft - 3 : 0}px`);
+    track.style.setProperty("--choice-toggle-width", `${activeButton?.offsetWidth || 0}px`);
   }
 }
 
@@ -2181,16 +2276,14 @@ function getEffectiveSection() {
 function getFilteredGames() {
   const section = getEffectiveSection();
   const searchKey = normalizeForSearch(state.filters.search);
+  const playerCount = Number(state.filters.players);
   return state.data.games
     .filter((game) => {
       if (shouldHideFromBrowse(game)) return false;
       if (section === "owned" && !game.own) return false;
       if (section === "archive" && !game.prevOwned) return false;
       if (searchKey && !game.searchText.includes(searchKey)) return false;
-      if (state.filters.players) {
-        const requested = Number(state.filters.players);
-        if (!(game.minPlayers <= requested && getEffectiveMaxPlayers(game) >= requested)) return false;
-      }
+      if (playerCount && !supportsPlayerCount(game, playerCount)) return false;
       if (Array.isArray(state.filters.duration) && state.filters.duration.length && !state.filters.duration.includes(game.timeBand)) return false;
       if (Array.isArray(state.filters.weight) && state.filters.weight.length && !state.filters.weight.includes(game.weightBand)) return false;
       if (state.filters.physicalLanguage) {
@@ -3334,7 +3427,7 @@ function renderActiveFilters() {
   const tags = [];
   const search = state.filters.search.trim();
   if (search) tags.push({ key: "search", icon: "search", label: copy.filterSearch, value: search });
-  if (state.filters.players) tags.push({ key: "players", icon: "players", label: copy.filterPlayers, value: state.filters.players === "5" ? "5+" : getFilterValueLabel("players", state.filters.players) });
+  if (state.filters.players) tags.push({ key: "players", icon: "players", label: copy.filterPlayers, value: state.filters.players });
   if (Array.isArray(state.filters.duration)) state.filters.duration.forEach((value) => tags.push({ key: "duration", icon: "time", label: copy.filterDuration, value: getFilterValueLabel("duration", value), filterValue: value }));
   if (Array.isArray(state.filters.weight)) state.filters.weight.forEach((value) => tags.push({ key: "weight", icon: "weight", label: copy.filterWeight, value: getFilterValueLabel("weight", value), filterValue: value }));
   if (state.filters.physicalLanguage) tags.push({ key: "physicalLanguage", icon: "language", label: copy.filterPhysicalLanguage, value: labelForPhysicalLanguage(state.filters.physicalLanguage) });
@@ -3397,7 +3490,7 @@ function renderGames() {
     art.dataset.initials = getInitials(displayName);
     injectCover(art, game, 220);
     node.querySelector(".game-card__meta").innerHTML = [
-      metaPill("players", formatPlayers(game)),
+      metaPill("players", formatPlayers(game, { explainExpansions: true })),
       metaPill("time", formatPlayTime(game)),
       metaPill("weight", labelForWeightBand(game.weightBand)),
       metaPill("age", game.ageText || translations[state.language].notAvailable)
@@ -3460,7 +3553,7 @@ function applyMasonryLayout() {
 function buildCardSubtitle(game) {
   const bits = [];
   if (game.yearPublished) bits.push(String(game.yearPublished));
-  if (isExpansionGame(game)) bits.push(translations[state.language].expansion);
+  if (isExpansionGame(game)) bits.push(buildDetailSubtitle(game));
   return bits.join(" - ");
 }
 
@@ -3494,7 +3587,7 @@ function buildDetailSubtitleMarkup(game, secondaryName = "") {
 }
 
 function metaPill(icon, label) {
-  return `<span class="meta-pill">${icons[icon]}<span>${escapeHtml(label)}</span></span>`;
+  return `<span class="meta-pill${icon === "players" ? " meta-pill--players" : ""}">${icons[icon]}<span>${escapeHtml(label)}</span></span>`;
 }
 
 function getDisplayTags(game, options = {}) {
@@ -3692,7 +3785,7 @@ function openDetails(game, options = {}) {
             </div>
           </div>
           <div class="detail-summary-row detail-meta" id="detail-summary-row">
-            ${metaPill("players", formatPlayers(game))}
+            ${metaPill("players", formatPlayers(game, { explainExpansions: true }))}
             ${metaPill("time", formatPlayTime(game))}
             ${metaPill("weight", `${copy.weightLabel}: ${game.avgWeight ? game.avgWeight.toFixed(2) : copy.notAvailable}`)}
             ${metaPill("age", `${copy.ageText}: ${game.ageText || copy.notAvailable}`)}
@@ -3782,8 +3875,7 @@ function drawRandomFromCurrentScope() {
   if (state.randomRevealState === "revealing" || state.randomWizardStep !== 4) return;
 
   const context = buildRandomContext();
-  const vetoed = new Set(state.randomVetoedIds);
-  const candidates = getFilteredGames().filter((game) => !vetoed.has(game.id));
+  const candidates = getAvailableRandomCandidates();
   if (!candidates.length) return;
   const drawCount = getAllowedRandomDrawCount(candidates.length);
   const selection = pickRandomGames(candidates, context, drawCount);
@@ -3820,14 +3912,19 @@ function drawRandomFromCurrentScope() {
   }, revealDuration);
 }
 
-function getAvailableRandomCandidates() {
-  const vetoed = new Set(state.randomVetoedIds);
-  return getFilteredGames().filter((game) => !vetoed.has(game.id));
+function getAvailableRandomCandidates(excludedIds = []) {
+  const excluded = new Set([...state.randomVetoedIds, ...excludedIds]);
+  return state.filteredGames.filter((game) => !isExpansionGame(game) && !excluded.has(game.id));
+}
+
+function getRandomReplacementCandidates(index) {
+  const occupiedIds = state.randomSelection.flatMap((game, slot) => game && slot !== index ? [game.id] : []);
+  return getAvailableRandomCandidates(occupiedIds);
 }
 
 function getWizardChoices(step) {
   const copy = translations[state.language];
-  if (step === 0) return [["", copy.wizardAnyPlayers], ...[1, 2, 3, 4, 5].map((count) => [String(count), String(count)])];
+  if (step === 0) return getPlayerCountOptions(copy.wizardAnyPlayers);
   if (step === 1) return [
     ["", copy.wizardAnyTime], ["quick", copy.timeQuick],
     ["quick,standard", copy.wizardUpTo60],
@@ -3840,7 +3937,7 @@ function getWizardChoices(step) {
   return Array.from({ length: 5 }, (_, index) => [String(index + 1), formatTemplate(copy.wizardDrawCount, { count: index + 1 })]);
 }
 
-function getWizardSelectedValue(step) {
+function getWizardSelectedValue(step, candidateCount) {
   if (step === 0) return state.filters.players || "";
   if (step === 1 || step === 2) {
     const key = step === 1 ? "duration" : "weight";
@@ -3850,7 +3947,7 @@ function getWizardSelectedValue(step) {
       return values.length === selected.size && values.every((item) => selected.has(item));
     })?.[0] ?? null;
   }
-  return String(state.randomDrawCount);
+  return String(getAllowedRandomDrawCount(candidateCount));
 }
 
 function setWizardChoice(step, value) {
@@ -3859,24 +3956,24 @@ function setWizardChoice(step, value) {
   else setRandomDrawCount(Number(value));
 }
 
-function renderRandomWizard() {
+function renderRandomWizard(candidateCount) {
   const copy = translations[state.language];
   const titles = [copy.wizardPlayers, copy.wizardTime, copy.wizardWeight, copy.wizardCount];
   const step = state.randomWizardStep;
-  const candidateCount = getAvailableRandomCandidates().length;
   const progress = step < 4 ? formatTemplate(copy.wizardProgress, { step: step + 1 }) : copy.wizardReviewTitle;
   const options = step < 4 ? getWizardChoices(step) : [];
-  const selected = step < 4 ? getWizardSelectedValue(step) : null;
+  const selected = step < 4 ? getWizardSelectedValue(step, candidateCount) : null;
   const answerMarkup = options.map(([value, label]) => `
     <button class="random-wizard__option ${selected === value ? "is-selected" : ""}" type="button"
       data-wizard-choice="${escapeAttribute(value)}" aria-pressed="${selected === value}"
       ${step === 3 && Number(value) > Math.max(1, candidateCount) ? "disabled" : ""}>${escapeHtml(label)}</button>
   `).join("");
   const reviewMarkup = titles.map((title, index) => {
-    const choice = getWizardChoices(index).find(([value]) => value === getWizardSelectedValue(index));
+    const selectedValue = getWizardSelectedValue(index, candidateCount);
+    const choice = getWizardChoices(index).find(([value]) => value === selectedValue);
     const advancedValue = index === 1 || index === 2
       ? getMultiFilterSummary(index === 1 ? "duration" : "weight", state.filters[index === 1 ? "duration" : "weight"])
-      : "";
+      : index === 0 ? selectedValue : "";
     return `<button class="random-wizard__review-item" type="button" data-wizard-edit="${index}">
       <span>${escapeHtml(title)}</span><strong>${escapeHtml(choice?.[1] || advancedValue || copy.anyOption)}</strong>
     </button>`;
@@ -3890,6 +3987,7 @@ function renderRandomWizard() {
       <h3>${escapeHtml(step < 4 ? titles[step] : copy.wizardReviewTitle)}</h3>
       ${step === 4 ? `<p>${escapeHtml(copy.wizardReviewBody)}</p><div class="random-wizard__review">${reviewMarkup}</div>`
         : `<div class="random-wizard__options">${answerMarkup}</div>`}
+      ${step === 0 ? renderCustomPlayerCount("wizard-player-count") : ""}
       <p class="random-wizard__count" aria-live="polite">${escapeHtml(formatTemplate(copy.wizardCandidateCount, { count: candidateCount }))}</p>
       ${step === 4 && !candidateCount ? `<p class="random-wizard__warning">${escapeHtml(copy.wizardNoCandidates)}</p>` : ""}
       <div class="random-actions random-wizard__actions">
@@ -3901,7 +3999,11 @@ function renderRandomWizard() {
     </div>
   `;
   elements.randomPageContent.querySelectorAll("[data-wizard-choice]").forEach((button) => {
-    button.addEventListener("click", () => setWizardChoice(step, button.dataset.wizardChoice));
+    button.addEventListener("click", () => {
+      const value = button.dataset.wizardChoice;
+      setWizardChoice(step, value);
+      if (step === 0) elements.randomPageContent.querySelector(`[data-wizard-choice="${CSS.escape(value)}"]`)?.focus();
+    });
   });
   elements.randomPageContent.querySelectorAll("[data-wizard-edit]").forEach((button) => {
     button.addEventListener("click", () => setRandomWizardStep(Number(button.dataset.wizardEdit)));
@@ -3916,9 +4018,8 @@ function replaceRandomSlot(index, vetoCurrent = true) {
   if (state.randomRevealState !== "result" || index < 0 || index >= state.randomSelection.length) return;
   const current = state.randomSelection[index];
   if (vetoCurrent && current && !state.randomVetoedIds.includes(current.id)) state.randomVetoedIds.push(current.id);
-  const excluded = new Set([...state.randomVetoedIds, ...state.randomSelection.filter((game, slot) => slot !== index && game).map((game) => game.id)]);
   const context = buildRandomContext();
-  const pool = getFilteredGames().filter((game) => !excluded.has(game.id));
+  const pool = getRandomReplacementCandidates(index);
   const replacement = pickRandomGames(pool, context, 1)[0] || null;
   state.randomSelection[index] = replacement;
   if (replacement) {
@@ -3932,13 +4033,14 @@ function replaceRandomSlot(index, vetoCurrent = true) {
 
 function renderRandomPage() {
   const copy = translations[state.language];
-  document.querySelector("#random-page-trigger").disabled = state.randomRevealState === "revealing" || state.randomWizardStep !== 4 || !getAvailableRandomCandidates().length;
+  const candidateCount = getAvailableRandomCandidates().length;
+  document.querySelector("#random-page-trigger").disabled = state.randomRevealState === "revealing" || state.randomWizardStep !== 4 || !candidateCount;
   const currentContext = buildRandomContext();
   const sourceLabel = currentContext.scope === "archive" ? copy.drawnFromArchive : copy.drawnFromBrowse;
   const filtersSummary = getRandomSummary(currentContext.filtersSnapshot) || `<span class="chip">${escapeHtml(copy.anyOption)}</span>`;
   const isStale = state.randomLastAttemptContext && state.randomLastAttemptContext.signature !== currentContext.signature;
-  const maxDrawCount = Math.max(1, Math.min(RANDOM_HISTORY_LIMIT, state.filteredGames.length || RANDOM_HISTORY_LIMIT));
-  state.randomDrawCount = Math.min(Math.max(1, state.randomDrawCount || 1), maxDrawCount);
+  const maxDrawCount = getMaxRandomDrawCount(candidateCount);
+  const drawCount = getAllowedRandomDrawCount(candidateCount);
   elements.randomPageSummary.innerHTML = `
     <div class="random-summary__meta">
       <div class="random-summary__metric">
@@ -3947,18 +4049,19 @@ function renderRandomPage() {
       </div>
       <div class="random-summary__metric">
         <span>${escapeHtml(copy.randomSummaryCandidates)}</span>
-        <strong>${escapeHtml(String(state.filteredGames.length))}</strong>
+        <strong>${candidateCount}</strong>
       </div>
       <label class="random-summary__metric random-summary__metric--control">
         <span>${escapeHtml(copy.randomSummaryCount)}</span>
         <select id="random-draw-count">
           ${Array.from({ length: maxDrawCount }, (_, index) => index + 1)
-            .map((value) => `<option value="${value}" ${value === state.randomDrawCount ? "selected" : ""}>${value}</option>`)
+            .map((value) => `<option value="${value}" ${value === drawCount ? "selected" : ""}>${value}</option>`)
             .join("")}
         </select>
       </label>
     </div>
     <div class="random-summary">${filtersSummary}</div>
+    ${currentContext.scope === "archive" ? `<p class="random-summary__note">${escapeHtml(copy.randomArchiveScopeNote)}</p>` : ""}
     ${isStale ? `<p class="random-summary__note">${escapeHtml(copy.randomSummaryStale)}</p>` : ""}
   `;
   elements.randomPageSummary.querySelector("#random-draw-count").addEventListener("change", (event) => {
@@ -3983,7 +4086,7 @@ function renderRandomPage() {
   }
 
   if (!state.randomSelection.length) {
-    renderRandomWizard();
+    renderRandomWizard(candidateCount);
     renderRandomHistory();
     return;
   }
@@ -3999,7 +4102,7 @@ function renderRandomPage() {
           .map((game, index) => {
             if (!game) return `<article class="random-result-card random-result-card--empty">
               <p>${escapeHtml(copy.wizardEmptySlot)}</p>
-              <div class="random-actions"><button class="button button--ghost" type="button" data-random-slot-retry="${index}" ${getAvailableRandomCandidates().length ? "" : "disabled"}>${escapeHtml(copy.wizardTryReplacement)}</button></div>
+              <div class="random-actions"><button class="button button--ghost" type="button" data-random-slot-retry="${index}" ${getRandomReplacementCandidates(index).length ? "" : "disabled"}>${escapeHtml(copy.wizardTryReplacement)}</button></div>
             </article>`;
             const displayName = getDisplayName(game);
             const description = getGameContent(game, "summary");
@@ -4018,7 +4121,7 @@ function renderRandomPage() {
                 </div>
                 <div class="random-result">
                   <div class="detail-meta">
-                    ${metaPill("players", formatPlayers(game))}
+                    ${metaPill("players", formatPlayers(game, { explainExpansions: true }))}
                     ${metaPill("time", formatPlayTime(game))}
                     ${metaPill("weight", labelForWeightBand(game.weightBand))}
                     ${metaPill("age", game.ageText || translations[state.language].notAvailable)}
@@ -4035,7 +4138,7 @@ function renderRandomPage() {
           .join("")}
       </div>
       <div class="random-actions">
-        <button class="button button--ghost" id="random-page-reroll" type="button" ${getAvailableRandomCandidates().length ? "" : "disabled"}>${escapeHtml(copy.reroll)}</button>
+        <button class="button button--ghost" id="random-page-reroll" type="button" ${candidateCount ? "" : "disabled"}>${escapeHtml(copy.reroll)}</button>
         <button class="button button--ghost" data-random-edit type="button">${escapeHtml(copy.wizardEdit)}</button>
         <button class="button button--ghost" data-random-reset type="button">${escapeHtml(copy.wizardReset)}</button>
       </div>
@@ -4093,6 +4196,7 @@ function renderRandomHistory() {
                 <div class="random-history-entry__body">
                   <div class="random-history-entry__header">
                     <div>
+                      <span class="random-history-entry__scope">${escapeHtml(entry.scope === "archive" ? copy.sectionArchive : copy.sectionOwned)}</span>
                       <h4>${escapeHtml(getDisplayName(game))}</h4>
                       <p class="random-history-entry__subtitle">${escapeHtml(buildDetailSubtitle(game))}</p>
                     </div>
@@ -4102,7 +4206,7 @@ function renderRandomHistory() {
                     </div>
                   </div>
                   <div class="detail-meta">
-                    ${metaPill("players", formatPlayers(game))}
+                    ${metaPill("players", formatPlayers(game, { explainExpansions: true }))}
                     ${metaPill("time", formatPlayTime(game))}
                     ${metaPill("weight", labelForWeightBand(game.weightBand))}
                   </div>
@@ -4138,7 +4242,7 @@ function getRandomSummary(filtersSnapshot = buildRandomFiltersSnapshot()) {
   const chips = [];
   const copy = translations[state.language];
   if (filtersSnapshot.search) chips.push(`<span class="chip">${escapeHtml(copy.filterSearch)}: ${escapeHtml(filtersSnapshot.search)}</span>`);
-  if (filtersSnapshot.players) chips.push(`<span class="chip">${escapeHtml(copy.filterPlayers)}: ${escapeHtml(filtersSnapshot.players === "5" ? "5+" : filtersSnapshot.players)}</span>`);
+  if (filtersSnapshot.players) chips.push(`<span class="chip">${escapeHtml(copy.filterPlayers)}: ${escapeHtml(filtersSnapshot.players)}</span>`);
   if (Array.isArray(filtersSnapshot.duration) && filtersSnapshot.duration.length) chips.push(`<span class="chip">${escapeHtml(copy.filterDuration)}: ${escapeHtml(getMultiFilterSummary("duration", filtersSnapshot.duration))}</span>`);
   if (Array.isArray(filtersSnapshot.weight) && filtersSnapshot.weight.length) chips.push(`<span class="chip">${escapeHtml(copy.filterWeight)}: ${escapeHtml(getMultiFilterSummary("weight", filtersSnapshot.weight))}</span>`);
   if (filtersSnapshot.physicalLanguage) chips.push(`<span class="chip">${escapeHtml(copy.filterPhysicalLanguage)}: ${escapeHtml(labelForPhysicalLanguage(filtersSnapshot.physicalLanguage))}</span>`);
@@ -4216,7 +4320,15 @@ function pushRandomHistory(games, context) {
 }
 
 function reconcileRandomSelection() {
-  if (state.randomRevealState === "revealing") return;
+  if (state.randomRevealState === "revealing") {
+    const contextChanged = state.randomLastAttemptContext.signature !== buildRandomContext().signature;
+    if (contextChanged || state.randomWizardStep !== 4) {
+      clearRandomRevealTimer();
+      state.randomRevealState = "idle";
+      clearCurrentRandomSelection();
+    }
+    return;
+  }
   if (isRandomResultOutOfSync()) {
     clearCurrentRandomSelection();
   }
@@ -4247,9 +4359,12 @@ function getRandomRevealDuration() {
   return RANDOM_REVEAL_MIN_MS + Math.floor(Math.random() * (RANDOM_REVEAL_MAX_MS - RANDOM_REVEAL_MIN_MS + 1));
 }
 
+function getMaxRandomDrawCount(candidateCount) {
+  return Math.max(1, Math.min(RANDOM_HISTORY_LIMIT, candidateCount || RANDOM_HISTORY_LIMIT));
+}
+
 function getAllowedRandomDrawCount(candidateCount) {
-  const maxDrawCount = Math.max(1, Math.min(RANDOM_HISTORY_LIMIT, candidateCount || RANDOM_HISTORY_LIMIT));
-  return Math.min(Math.max(1, state.randomDrawCount || 1), maxDrawCount);
+  return Math.min(Math.max(1, state.randomDrawCount || 1), getMaxRandomDrawCount(candidateCount));
 }
 
 function injectCover(container, game, width) {
@@ -4318,14 +4433,30 @@ function getExpansionGames(game) {
 }
 
 function getEffectiveMaxPlayers(game) {
-  const baseMaxPlayers = Number.isFinite(game?.maxPlayers) ? game.maxPlayers : 0;
-  if (isExpansionGame(game)) return baseMaxPlayers;
-  return getExpansionGames(game)
-    .filter((expansion) => expansion.own)
-    .reduce((currentMax, expansion) => {
-      const expansionMaxPlayers = Number.isFinite(expansion?.maxPlayers) ? expansion.maxPlayers : currentMax;
-      return Math.max(currentMax, expansionMaxPlayers);
-    }, baseMaxPlayers);
+  const { base, expansions } = getPlayerCapacity(game);
+  return Math.max(base?.max || 0, ...expansions.map(({ max }) => max));
+}
+
+function getBoxPlayerRange(game) {
+  const { minPlayers: min, maxPlayers: max } = game;
+  return Number.isInteger(min) && Number.isInteger(max) && min > 0 && min <= max ? { min, max } : null;
+}
+
+function getPlayerCapacity(game) {
+  const base = getBoxPlayerRange(game);
+  if (!base || isExpansionGame(game)) return { base, expansions: [] };
+  const expansions = getExpansionGames(game).flatMap((expansion) => {
+    if (!expansion.own || !isExpansionGame(expansion)) return [];
+    const range = getBoxPlayerRange(expansion);
+    if (!range || range.max <= base.max) return [];
+    return [{ min: Math.max(base.max + 1, range.min), max: range.max, expansion }];
+  });
+  return { base, expansions };
+}
+
+function supportsPlayerCount(game, count) {
+  const { base, expansions } = getPlayerCapacity(game);
+  return [base, ...expansions].some((range) => range && range.min <= count && count <= range.max);
 }
 
 function buildExpansionSummary(game) {
@@ -4436,10 +4567,21 @@ function getInitials(name) {
     .join("");
 }
 
-function formatPlayers(game) {
-  const maxPlayers = getEffectiveMaxPlayers(game);
-  if (!game.minPlayers || !maxPlayers) return translations[state.language].notAvailable;
-  return game.minPlayers === maxPlayers ? `${game.minPlayers}` : `${game.minPlayers}-${maxPlayers}`;
+function formatPlayers(game, { explainExpansions = false } = {}) {
+  const copy = translations[state.language];
+  const { base, expansions } = explainExpansions
+    ? getPlayerCapacity(game)
+    : { base: getBoxPlayerRange(game), expansions: [] };
+  if (!base) return copy.notAvailable;
+  const formatRange = ({ min, max }, separator = "-") => min === max ? String(min) : `${min}${separator}${max}`;
+  if (!expansions.length) return formatRange(base);
+  return [
+    formatTemplate(copy.basePlayerCapacity, { range: formatRange(base, "–") }),
+    ...expansions.map(({ min, max, expansion }) => formatTemplate(copy.expansionPlayerCapacity, {
+      range: formatRange({ min, max }, "–"),
+      name: getDisplayName(expansion)
+    }))
+  ].join(" · ");
 }
 
 function formatPlayTime(game) {
