@@ -1630,6 +1630,76 @@ body[data-page="history"] .history-kpi-card {
   width: 100%;
 }
 
+#players-filter {
+  display: grid;
+  gap: 8px;
+}
+
+.players-presets .choice-toggle__button {
+  padding-inline: 6px;
+}
+
+.custom-players summary {
+  width: fit-content;
+  color: var(--accent-strong);
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+body[data-theme="dark"] .custom-players summary {
+  color: var(--accent);
+}
+
+.custom-players summary:focus-visible,
+.custom-players input:focus-visible,
+.players-presets .choice-toggle__button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.custom-players__form {
+  margin-top: 8px;
+}
+
+.custom-players__form label {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.custom-players__controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 6px;
+}
+
+.custom-players__controls input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--field-bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.custom-players__controls input[aria-invalid="true"] {
+  border-color: var(--accent);
+}
+
+.custom-players__error {
+  margin: 0;
+}
+
+.custom-players__error:not(:empty) {
+  margin-top: 6px;
+  font-weight: 700;
+}
+
 .choice-toggle {
   display: inline-flex;
   width: fit-content;
@@ -2460,6 +2530,8 @@ body[data-theme="dark"] .game-card__badge {
   border: 1px solid color-mix(in srgb, var(--line) 88%, transparent);
 }
 .meta-pill svg { width: 14px; height: 14px; }
+.meta-pill--players { overflow-wrap: anywhere; }
+.meta-pill--players svg { flex-shrink: 0; }
 
 .collection-grid.list-view .game-card__button {
   display: grid;
