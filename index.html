@@ -51,17 +51,27 @@
                 <button class="button button--ghost" id="home-random-action" type="button" data-i18n="openRandomAction"></button>
               </div>
             </div>
-            <div class="hero__stats" id="hero-stats"></div>
+            <section class="home-shortcuts" aria-labelledby="home-shortcuts-title">
+              <h3 id="home-shortcuts-title" data-i18n="homeShortcutsTitle"></h3>
+              <ul class="home-link-list" id="home-shortcuts-list"></ul>
+            </section>
           </header>
 
-          <div class="home-grid">
-            <article class="info-card home-recent-card">
-              <p class="eyebrow" data-i18n="homeRecentEyebrow"></p>
-              <h3 data-i18n="homeRecentTitle"></h3>
-              <p data-i18n="homeRecentBody"></p>
-              <div class="home-recent-list" id="home-recent-list"></div>
-            </article>
-          </div>
+          <section class="info-card home-rules-card hidden" id="home-rules" aria-labelledby="home-rules-title">
+            <h3 id="home-rules-title" data-i18n="homeRulesTitle"></h3>
+            <ul class="home-link-list" id="home-rules-list"></ul>
+          </section>
+
+          <ul class="home-stats" id="home-stats"></ul>
+
+          <section class="info-card home-recent-card" aria-labelledby="home-recent-title">
+            <div class="home-recent-card__header">
+              <h3 id="home-recent-title" data-i18n="homeRecentTitle"></h3>
+              <a class="button button--ghost" id="home-history-link"></a>
+            </div>
+            <div class="home-recent-list" id="home-recent-list"></div>
+            <p class="home-recent-empty hidden" id="home-recent-empty" data-i18n="homeRecentEmpty"></p>
+          </section>
         </section>
 
         <section class="page-panel hidden" id="workspace-panel" data-page="workspace">

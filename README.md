@@ -181,6 +181,7 @@ What this currently verifies:
 - sort direction, missing values, and reload behavior in Browse and Archive
 - random sampling without duplicates, including recent draws, vetoes, and replacements
 - filter recovery in empty Browse and Random views, including candidate counts, vetoes, and browser Back
+- Home shortcut counts and shared routes, collection totals, latest additions, and local guide navigation across languages, themes, and viewport sizes
 
 The test runner opens `index.html` directly via `file://`.
 

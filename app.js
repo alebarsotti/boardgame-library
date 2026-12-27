@@ -132,10 +132,6 @@ const translations = {
     prevOwned: "Anteriormente poseído",
     currentCollection: "colección actual",
     archiveCollection: "archivo",
-    heroCount: "juegos en la biblioteca",
-    heroOwned: "hoy en estantería",
-    heroPrev: "en archivo",
-    heroQuick: "juegos cortos",
     bestAt: "Ideal para",
     recommendedAt: "Recomendado para",
     ageText: "Edad sugerida",
@@ -219,22 +215,17 @@ const translations = {
     sectionArchive: "Archivo",
     languageSpanish: "ES",
     languageEnglish: "EN",
-    homeCollectionEyebrow: "Panorama rápido",
-    homeCollectionTitle: "Lo que quedó en archivo",
-    homeCollectionBody:
-      "Entrá si querés revisar juegos que ya no están en estantería sin mezclarlos con la colección activa.",
-    homeUtilityEyebrow: "Accesos directos",
-    homeUtilityTitle: "Ir directo a cada tarea",
-    homeUtilityBody:
-      "Explorar para filtrar, Azar para resolver y Ajustes para ordenar preferencias.",
-    homeBrowseShortcut: "Explorar",
-    homeRandomShortcut: "Azar",
-    homeSettingsShortcut: "Ajustes",
-    homeRecentEyebrow: "Incorporaciones recientes",
-    homeRecentTitle: "Últimos ingresos",
-    homeRecentBody: "Lo último que se sumó a la biblioteca.",
+    homeShortcutsTitle: "Elegí por tipo de partida",
+    homeDuo: "Para dos",
+    homeRulesTitle: "Reglas a mano",
+    homeBoxes: "Cajas en estantería",
+    homeBaseGames: "Juegos base",
+    homeExpansions: "Expansiones",
+    homeBrowsable: "Resultados en Explorar",
+    homeRecentTitle: "Últimas incorporaciones",
+    homeHistoryAction: "Ver historial de la colección",
     homeRecentAddedOn: "Sumado el",
-    homeRecentEmpty: "No hay incorporaciones recientes con fecha registrada.",
+    homeRecentEmpty: "Todavía no hay incorporaciones con fecha registrada.",
     newTag: "Nuevo",
     workspaceBrowseEyebrow: "Exploración guiada",
     workspaceBrowseTitle: "Explorar la colección",
@@ -447,10 +438,6 @@ const translations = {
     prevOwned: "Previously owned",
     currentCollection: "current collection",
     archiveCollection: "archive",
-    heroCount: "games cataloged",
-    heroOwned: "currently owned",
-    heroPrev: "archived",
-    heroQuick: "short games",
     bestAt: "Ideal for",
     recommendedAt: "Recommended with",
     ageText: "Recommended age",
@@ -534,22 +521,17 @@ const translations = {
     sectionArchive: "Archive",
     languageSpanish: "ES",
     languageEnglish: "EN",
-    homeCollectionEyebrow: "Quick view",
-    homeCollectionTitle: "What moved to the archive",
-    homeCollectionBody:
-      "Open it when you want to revisit games that are no longer on the active shelf.",
-    homeUtilityEyebrow: "Shortcuts",
-    homeUtilityTitle: "Jump straight to the task",
-    homeUtilityBody:
-      "Browse for filtering, Random for tie-breaks, and Settings for preferences.",
-    homeBrowseShortcut: "Browse",
-    homeRandomShortcut: "Random",
-    homeSettingsShortcut: "Settings",
-    homeRecentEyebrow: "Recent additions",
-    homeRecentTitle: "Recent arrivals",
-    homeRecentBody: "Games that joined the library recently.",
+    homeShortcutsTitle: "Find a game for the table",
+    homeDuo: "For two",
+    homeRulesTitle: "Rules at hand",
+    homeBoxes: "Boxes on the shelf",
+    homeBaseGames: "Base games",
+    homeExpansions: "Expansions",
+    homeBrowsable: "Browse results",
+    homeRecentTitle: "Latest additions",
+    homeHistoryAction: "View collection history",
     homeRecentAddedOn: "Added on",
-    homeRecentEmpty: "No recent additions with a recorded acquisition date yet.",
+    homeRecentEmpty: "No additions have a recorded acquisition date yet.",
     newTag: "New",
     workspaceBrowseEyebrow: "Guided exploration",
     workspaceBrowseTitle: "Browse the collection",
@@ -828,8 +810,13 @@ function cacheElements() {
   elements.topbarShell = document.querySelector(".topbar-shell");
   elements.randomMenuToggle = document.querySelector("#random-menu-toggle");
   elements.pageNav = document.querySelector("#page-nav");
-  elements.heroStats = document.querySelector("#hero-stats");
+  elements.homeShortcutsList = document.querySelector("#home-shortcuts-list");
+  elements.homeRules = document.querySelector("#home-rules");
+  elements.homeRulesList = document.querySelector("#home-rules-list");
+  elements.homeStats = document.querySelector("#home-stats");
+  elements.homeHistoryLink = document.querySelector("#home-history-link");
   elements.homeRecentList = document.querySelector("#home-recent-list");
+  elements.homeRecentEmpty = document.querySelector("#home-recent-empty");
   elements.searchInput = document.querySelector("#search-input");
   elements.playersFilter = document.querySelector("#players-filter");
   elements.timeFilter = document.querySelector("#time-filter");
@@ -1004,6 +991,7 @@ function bindEvents() {
   });
   document.querySelector("#home-browse-action").addEventListener("click", () => setActivePage("browse"));
   document.querySelector("#home-random-action").addEventListener("click", () => setActivePage("random"));
+  elements.homePanel.addEventListener("click", handleHomeRouteLink);
   document.querySelector("#toolbar-random").addEventListener("click", () => setActivePage("random"));
   elements.randomBrowseAction.addEventListener("click", () => setActivePage(state.lastWorkspacePage));
   elements.randomEditFilters.addEventListener("click", () => editRandomWizardStep(0));
@@ -1013,6 +1001,24 @@ function bindEvents() {
     renderFilterControls();
     scheduleMasonryLayout();
   });
+}
+
+function handleHomeRouteLink(event) {
+  const link = event.target.closest('a[href^="#/"]');
+  if (!link || event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+
+  event.preventDefault();
+  const route = applyRouteToState(parseHashRoute(link.hash), { updatePreferences: true });
+  writeRouteFromState();
+  render();
+
+  const heading = route.page === "browse" ? elements.resultsCount : document.querySelector("#history-title");
+  heading.focus({ preventScroll: true });
+  if (mobileLayout.matches) {
+    heading.scrollIntoView({ block: "center", behavior: "instant" });
+  } else {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
 }
 
 function openFiltersDialog() {
@@ -2402,8 +2408,7 @@ function render() {
   renderPageNav();
   renderLanguageSegment();
   renderPanelVisibility();
-  renderHeroStats();
-  renderHomePanel();
+  if (state.activePage === "home") renderHomePanel();
   renderResultsSummary();
   renderActiveFilters();
   renderFilterControls();
@@ -2543,29 +2548,84 @@ function matchesRecommendation(game, recommendation) {
   return Boolean(map[recommendation]);
 }
 
-function renderHeroStats() {
+function renderHomePanel() {
   const copy = translations[state.language];
-  const catalogCount = (state.data?.games || []).filter((game) => game.own || game.prevOwned).length;
-  const stats = [
-    [catalogCount, copy.heroCount],
-    [state.data.summary.ownCount, copy.heroOwned],
-    [state.data.summary.prevOwnedCount, copy.heroPrev],
-    [state.data.summary.recommendations.quick, copy.heroQuick]
+  const collectionFilters = getDefaultFilters();
+  const shortcuts = [
+    ["duo", copy.homeDuo],
+    ["quick", copy.recQuick],
+    ["teach", copy.recTeach]
   ];
-  elements.heroStats.innerHTML = stats
-    .map(([value, label]) => `<div class="stat-card"><strong>${escapeHtml(String(value))}</strong><span>${escapeHtml(label)}</span></div>`)
+  elements.homeShortcutsList.innerHTML = shortcuts.map(([recommendation, label]) => {
+    const count = getMatchingGames({ ...collectionFilters, recommendation }).length;
+    const href = serializeRoute({
+      page: "browse",
+      params: new URLSearchParams({ [ROUTE_FILTER_PARAM_MAP.recommendation]: recommendation })
+    });
+    return `
+      <li>
+        <a class="home-link" href="${escapeAttribute(href)}"
+           aria-label="${escapeAttribute(`${label}, ${count} ${count === 1 ? copy.resultsSingle : copy.resultsPlural}`)}">
+          ${renderIconLabel(label, getRecommendationIconKey(recommendation))}
+          <strong class="home-link__count">${count}</strong>
+        </a>
+      </li>
+    `;
+  }).join("");
+
+  renderHomeRules();
+  renderHomeStats(getMatchingGames(collectionFilters).length, copy);
+  renderHomeRecent(copy);
+}
+
+function renderHomeRules() {
+  const languageNames = new Intl.DisplayNames([state.language], { type: "language" });
+  const entries = Object.values(window.BOARDGAME_RULES || {})
+    .map((guide) => ({ guide, game: getGameById(guide.gameId) }))
+    .filter(({ game }) => game && !isExpansionGame(game))
+    .map(({ game, guide }) => ({ guide, name: getDisplayName(game) }))
+    .sort((left, right) => left.name.localeCompare(right.name, state.language));
+
+  elements.homeRules.classList.toggle("hidden", !entries.length);
+  elements.homeRulesList.innerHTML = entries.map(({ guide, name }) => `
+    <li>
+      <a class="home-link" href="${escapeAttribute(guide.url)}" hreflang="${escapeAttribute(guide.language)}">
+        ${renderIconLabel(name, "rules")}
+        <span class="home-link__language">${escapeHtml(languageNames.of(guide.language))}</span>
+      </a>
+    </li>
+  `).join("");
+}
+
+function renderHomeStats(browsableCount, copy) {
+  const ownedGames = state.data.games.filter((game) => game.own);
+  const expansions = ownedGames.filter(isExpansionGame).length;
+  const stats = [
+    [ownedGames.length, copy.homeBoxes],
+    [ownedGames.length - expansions, copy.homeBaseGames],
+    [expansions, copy.homeExpansions],
+    [browsableCount, copy.homeBrowsable]
+  ];
+  elements.homeStats.innerHTML = stats
+    .map(([value, label]) => `<li class="home-stat"><strong>${value}</strong><span>${escapeHtml(label)}</span></li>`)
     .join("");
 }
 
-function renderHomePanel() {
-  const copy = translations[state.language];
+function renderHomeRecent(copy) {
+  elements.homeHistoryLink.href = serializeRoute({
+    page: "history",
+    params: new URLSearchParams({ [ROUTE_HISTORY_PARAM_MAP.scope]: "owned" })
+  });
+  elements.homeHistoryLink.innerHTML = renderIconLabel(copy.homeHistoryAction, "history");
+
   const recentGames = getRecentAcquisitions();
-  elements.homeRecentList.innerHTML = recentGames.length
-    ? recentGames
+  elements.homeRecentList.classList.toggle("hidden", !recentGames.length);
+  elements.homeRecentEmpty.classList.toggle("hidden", Boolean(recentGames.length));
+  elements.homeRecentList.innerHTML = recentGames
       .map(
         (game) => `
-          <button class="home-recent-item" data-recent-game-id="${escapeAttribute(game.id)}" type="button">
-            <div class="game-card__art home-recent-item__cover" id="home-recent-cover-${escapeAttribute(game.id)}"></div>
+          <button class="home-recent-item" type="button">
+            <div class="game-card__art home-recent-item__cover"></div>
             <div class="home-recent-item__body">
               <div class="home-recent-item__header">
                 <div class="home-recent-item__copy">
@@ -2584,21 +2644,13 @@ function renderHomePanel() {
           </button>
         `
       )
-      .join("")
-    : `<p class="home-recent-empty">${escapeHtml(copy.homeRecentEmpty)}</p>`;
+      .join("");
 
-  elements.homeRecentList.querySelectorAll("[data-recent-game-id]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const game = getGameById(Number(button.dataset.recentGameId));
-      if (game) openDetails(game);
-    });
-  });
-
-  recentGames.forEach((game) => {
-    const cover = elements.homeRecentList.querySelector(`#home-recent-cover-${CSS.escape(String(game.id))}`);
-    if (cover) injectCover(cover, game, 180);
-    const badge = elements.homeRecentList.querySelector(`[data-recent-game-id="${CSS.escape(String(game.id))}"] .home-recent-item__badge`);
-    if (badge) applyScoreBadgeStyle(badge, game.averageRating);
+  elements.homeRecentList.querySelectorAll(".home-recent-item").forEach((button, index) => {
+    const game = recentGames[index];
+    button.addEventListener("click", () => openDetails(game));
+    injectCover(button.querySelector(".home-recent-item__cover"), game, 180);
+    applyScoreBadgeStyle(button.querySelector(".home-recent-item__badge"), game.averageRating);
   });
 }
 
@@ -3272,7 +3324,7 @@ function renderAcquisitionHistoryPage() {
       <div class="section-heading">
         <div>
           <p class="eyebrow">${escapeHtml(copy.historyEyebrow)}</p>
-          <h2>${escapeHtml(copy.historyTitle)}</h2>
+          <h2 id="history-title" tabindex="-1">${escapeHtml(copy.historyTitle)}</h2>
           <p>${escapeHtml(copy.historyBody)}</p>
         </div>
         <div class="section-heading__actions">
@@ -4873,14 +4925,17 @@ function buildHomeRecentAcquisitionLine(game, copy) {
 }
 
 function getRecentAcquisitions() {
-  return selectRecentHighlightGames(state.data?.games || []);
+  return getDatedOwnedGames(state.data.games).slice(0, 6);
+}
+
+function getDatedOwnedGames(games) {
+  return games
+    .filter((game) => game.own && Number.isFinite(game.acquisitionTimestamp))
+    .sort((left, right) => right.acquisitionTimestamp - left.acquisitionTimestamp || getDisplayName(left).localeCompare(getDisplayName(right)));
 }
 
 function selectRecentHighlightGames(games) {
-  const ownedWithDate = (games || [])
-    .filter((game) => game.own && Number.isFinite(game.acquisitionTimestamp))
-    .sort((left, right) => (right.acquisitionTimestamp || 0) - (left.acquisitionTimestamp || 0) || getDisplayName(left).localeCompare(getDisplayName(right)));
-
+  const ownedWithDate = getDatedOwnedGames(games);
   if (!ownedWithDate.length) return [];
 
   const cutoff = new Date();
