@@ -182,8 +182,13 @@ What this currently verifies:
 - random sampling without duplicates, including recent draws, vetoes, and replacements
 - filter recovery in empty Browse and Random views, including candidate counts, vetoes, and browser Back
 - Home shortcut counts and shared routes, collection totals, latest additions, and local guide navigation across languages, themes, and viewport sizes
+- History keyboard navigation and shared URLs, scoped coverage, deferred charts, and failed-cover placeholders on Home, Browse, and game details
 
-The test runner opens `index.html` directly via `file://`.
+The test runner opens `index.html` directly via `file://` by default. For the static-hosting check, start `python3 -m http.server 8000` from the repository root in a separate terminal.
+
+```bash
+BOARDGAME_LIBRARY_TEST_URL=http://localhost:8000/index.html npm run test:visual -- --grep 'History|failed cover'
+```
 
 ### Generate representative screenshots for PRs
 

@@ -1,9 +1,21 @@
+const fs = require("node:fs");
 const path = require("path");
 const { pathToFileURL } = require("url");
 const { test, expect, devices } = require("@playwright/test");
 const { games: catalog } = require("../data/games.json");
 const mobileDevice = { ...devices["iPhone 13"] };
-const appUrl = pathToFileURL(path.resolve(__dirname, "../index.html")).href;
+const appUrl = process.env.BOARDGAME_LIBRARY_TEST_URL || pathToFileURL(path.resolve(__dirname, "../index.html")).href;
+const apexChartsResource = "https://cdn.jsdelivr.net/npm/apexcharts@*/dist/apexcharts.min.js";
+const localApexCharts = require.resolve("apexcharts/dist/apexcharts.min.js");
+const historyGames = [
+  { id: 1, name: "Collection December", own: true, acquisitionDate: "2020-12-12" },
+  { id: 2, name: "Collection June", own: true, acquisitionDate: "2021-06-10" },
+  { id: 3, name: "Collection Undated", own: true },
+  { id: 4, name: "Archive December", prevOwned: true, acquisitionDate: "2020-12-25" },
+  { id: 5, name: "Archive January", prevOwned: true, acquisitionDate: "2020-01-11" },
+  { id: 6, name: "Archive June", prevOwned: true, acquisitionDate: "2021-06-18" },
+  { id: 7, name: "Archive Undated", prevOwned: true }
+];
 
 delete mobileDevice.defaultBrowserType;
 
@@ -92,6 +104,21 @@ async function openPageByNav(page, label) {
   await page.getByRole("button", { name: label, exact: true }).click();
 }
 
+function useLocalHistoryCharts(page) {
+  return page.route(apexChartsResource, (route) => route.fulfill({ path: localApexCharts }));
+}
+
+async function expectVisibleFocus(control) {
+  await expect(control).toBeFocused();
+  await expect(control).toBeInViewport({ ratio: 1 });
+  await expect(control).toHaveCSS("outline-style", "solid");
+  await expect(control).toHaveCSS("outline-width", "2px");
+  expect(await control.evaluate((element) => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  })).toBe(true);
+}
+
 async function openFirstDetail(page) {
   await page.locator(".game-card__button").first().click();
   await expect(page.locator("#details-dialog")).toBeVisible();
@@ -131,6 +158,7 @@ async function getBaseGameWithExpansionFixture(page) {
 }
 
 test("desktop smoke covers theme, nav, browse, random, and footer", async ({ page }) => {
+  await useLocalHistoryCharts(page);
   await page.goto(appUrl, { waitUntil: "load" });
 
   await expect(page.locator("#theme-segment-header")).toBeVisible();
@@ -763,6 +791,7 @@ test.describe("mobile smoke", () => {
   });
 
   test("mobile smoke covers footer, filters shortcut, and settings", async ({ page }) => {
+    await useLocalHistoryCharts(page);
     await page.goto(appUrl, { waitUntil: "load" });
     await expect(page.locator(".site-footer__brand img")).toBeVisible();
     await expect(page.locator(".site-footer__brand")).toHaveAttribute("href", "https://boardgamegeek.com/");
@@ -802,50 +831,225 @@ test.describe("mobile smoke", () => {
   });
 });
 
-test("history page updates scope, selected year, and detail drill-in", async ({ page }) => {
-  await page.goto(appUrl, { waitUntil: "load" });
-  await openPageByNav(page, "Historial");
+for (const { language, theme, mobile, charts } of [
+  { language: "es", theme: "light", mobile: false, charts: true },
+  { language: "en", theme: "dark", mobile: true, charts: false }
+]) {
+  test(`History supports visible keyboard navigation with charts ${charts ? "available" : "blocked"}`, async ({ browser }) => {
+    const context = await browser.newContext(mobile ? mobileDevice : { viewport: { width: 1440, height: 1000 } });
+    try {
+      const page = await context.newPage();
+      await useCatalogFixture(page, historyGames, { language, theme });
+      if (charts) await useLocalHistoryCharts(page);
+      else await page.route(apexChartsResource, (route) => route.abort());
+      const es = language === "es";
+      await page.goto(`${appUrl}#/browse`);
+      await expect(page.locator("body")).toHaveAttribute("data-theme", theme);
+      await page.getByRole("button", { name: es ? "Historial" : "History", exact: true }).press("Enter");
+      await expect(page.locator("#history-title")).toBeFocused();
+      const stats = page.getByRole("region", { name: es ? "Estadísticas globales" : "Global statistics" });
+      await expect(stats.locator(".history-kpis strong").first()).toHaveText("5/7");
+      const globalStats = await stats.textContent();
+      if (charts) {
+        await expect(page.locator("#history-year-chart .apexcharts-canvas")).toBeVisible();
+        await expect(page.locator("#history-month-chart .apexcharts-canvas")).toBeVisible();
+      } else {
+        await expect(page.getByRole("status").filter({ hasText: "Charts are unavailable." })).toBeVisible();
+        await expect(page.locator(".history-chart")).toBeHidden();
+        await expect(page.locator(".history-month-chart")).toBeHidden();
+        await expect(page.locator(".history-layout")).toHaveCSS("grid-template-areas", "none");
+      }
 
-  await expect(page.locator("body")).toHaveAttribute("data-page", "history");
-  await expect(page.locator(".history-kpis")).toBeVisible();
-  await expect(page.locator("#history-year-chart .apexcharts-canvas")).toBeVisible();
-  await expect(page.locator("#history-month-chart .apexcharts-canvas")).toBeVisible();
-  expect(await page.locator("#history-year-selector [data-history-year]").count()).toBeGreaterThan(0);
+      const scope = page.getByRole("group", { name: es ? "Alcance" : "Scope", exact: true });
+      const collection = scope.getByRole("button", { name: es ? "Colección" : "Collection", exact: true });
+      const archive = scope.getByRole("button", { name: es ? "Archivo" : "Archive", exact: true });
+      const all = scope.getByRole("button", { name: es ? "Total" : "All", exact: true });
+      const scoped = page.locator(".history-period");
+      const year = page.getByRole("combobox", { name: es ? "Año" : "Year", exact: true });
+      const month = page.getByRole("combobox", { name: es ? "Mes" : "Month", exact: true });
+      const titles = page.locator(".history-detail-item");
 
-  await page.locator("[data-history-scope='all']").click();
-  await expect(page.locator("[data-history-scope='all']")).toHaveAttribute("aria-pressed", "true");
-  await page.locator("[data-history-chart-mode='line']").click();
-  await expect(page.locator(".history-chart")).toHaveAttribute("data-chart-mode", "line");
-  await expect(page.locator(".history-month-chart")).toHaveAttribute("data-chart-mode", "line");
+      await page.keyboard.press("Tab");
+      await expectVisibleFocus(collection);
+      await page.keyboard.press("Enter");
+      await expectVisibleFocus(collection);
+      await expect(collection).toHaveAttribute("aria-pressed", "true");
+      await expect(scoped).toContainText(es ? "2 de 3" : "2 of 3");
+      await expect(titles).toHaveText([/Collection June/]);
+      await expect(stats).toHaveText(globalStats);
 
-  const lastBar = page.locator("#history-year-selector [data-history-year]").last();
-  const selectedYear = await lastBar.getAttribute("data-history-year");
-  await lastBar.click({ force: true });
-  await expect(page.locator(".history-list-card h3")).toContainText((selectedYear || "").trim());
-  await expect(page.locator(".history-month-chart")).toHaveAttribute("aria-label", new RegExp((selectedYear || "").trim()));
+      await page.keyboard.press("Tab");
+      await expectVisibleFocus(archive);
+      await page.keyboard.press("Space");
+      await expectVisibleFocus(archive);
+      await expect(archive).toHaveAttribute("aria-pressed", "true");
+      await expect(scoped).toContainText(es ? "3 de 4" : "3 of 4");
+      await expect(titles).toHaveText([/Archive June/]);
+      await expect(stats).toHaveText(globalStats);
 
-  const monthWithData = await page.evaluate(() => {
-    const buttons = [...document.querySelectorAll("#history-month-selector [data-history-month]")];
-    const target = buttons.find((button) => {
-      const label = button.getAttribute("aria-label") || "";
-      const match = label.match(/:\s*(\d+)/);
-      return match && Number(match[1]) > 0;
-    });
-    return target ? { month: target.getAttribute("data-history-month"), label: target.textContent?.trim() || "" } : null;
+      await page.keyboard.press("Tab");
+      await expectVisibleFocus(all);
+      await page.keyboard.press("Tab");
+      await expectVisibleFocus(year);
+      await page.keyboard.press("2");
+      await expectVisibleFocus(year);
+      await expect(year).toHaveValue("2020");
+      await expect(titles).toHaveText([/Archive December/, /Archive January/]);
+
+      await page.keyboard.press("Tab");
+      await expectVisibleFocus(month);
+      await page.keyboard.press("d");
+      await expectVisibleFocus(month);
+      await expect(month).toHaveValue("12");
+      await expect(page).toHaveURL(`${appUrl}#/history?scope=archive&year=2020&month=12`);
+      await expect(page.locator("#history-list-title")).toHaveText(es ? "2020 · diciembre" : "2020 · December");
+      await expect(titles).toHaveText([/Archive December/]);
+
+      await page.keyboard.press("Tab");
+      await expectVisibleFocus(titles);
+      await page.keyboard.press("Enter");
+      await expect(page.locator("#details-dialog")).toBeVisible();
+      await expectVisibleFocus(page.locator("#details-close"));
+      await expect(page.locator("#detail-title")).toHaveText("Archive December");
+      const detailUrl = `${appUrl}#/history?scope=archive&year=2020&month=12&game=4`;
+      await expect(page).toHaveURL(detailUrl);
+      await page.goBack();
+      await expect(page.locator("#details-dialog")).toBeHidden();
+      await expectVisibleFocus(titles);
+      await page.goForward();
+      await expect(page).toHaveURL(detailUrl);
+      await expect(page.locator("#details-dialog")).toBeVisible();
+      await page.reload();
+      await expect(page).toHaveURL(detailUrl);
+      await expect(archive).toHaveAttribute("aria-pressed", "true");
+      await expect(year).toHaveValue("2020");
+      await expect(month).toHaveValue("12");
+      await expect(page.locator("#detail-title")).toHaveText("Archive December");
+      await page.keyboard.press("Escape");
+      await expect(page.locator("#details-dialog")).toBeHidden();
+      await expect(titles).toBeFocused();
+      await all.click();
+      await expect(all).toHaveAttribute("aria-pressed", "true");
+      await expect(scoped).toContainText(es ? "5 de 7" : "5 of 7");
+      await expect(stats).toHaveText(globalStats);
+    } finally {
+      await context.close();
+    }
   });
-  expect(monthWithData).not.toBeNull();
-  await page.evaluate((month) => {
-    const button = document.querySelector(`#history-month-selector [data-history-month='${month}']`);
-    if (!(button instanceof HTMLButtonElement)) throw new Error("Month selector button unavailable");
-    button.click();
-  }, monthWithData.month);
-  await expect(page.locator(".history-list-card h3")).toContainText((monthWithData.label || "").trim());
+}
 
-  const firstHistoryItem = page.locator(".history-detail-item").first();
-  await expect(firstHistoryItem).toBeVisible();
-  await firstHistoryItem.click();
-  await expect(page.locator("#details-dialog")).toBeVisible();
-  await expect(page.locator("#detail-title")).toBeVisible();
+test("History loads charts on entry and leaves its list alone while searching Browse", async ({ page }) => {
+  await useCatalogFixture(page, historyGames);
+  let chartRequests = 0;
+  let releaseCharts;
+  const delayedCharts = new Promise((resolve) => { releaseCharts = resolve; });
+  await page.route(apexChartsResource, async (route) => {
+    chartRequests += 1;
+    await delayedCharts;
+    await route.fulfill({ path: localApexCharts });
+  });
+  try {
+    await page.goto(`${appUrl}#/browse`, { waitUntil: "load" });
+    await expect(page.locator("#games-grid .game-card__title")).toHaveCount(3);
+    expect(chartRequests).toBe(0);
+    await expect(page.locator("#history-page-content")).toBeEmpty();
+
+    await openPageByNav(page, "Historial");
+    await expect.poll(() => chartRequests).toBe(1);
+    await expect(page.locator("#history-year-selector")).toBeVisible();
+    await expect(page.locator(".history-detail-item")).toHaveCount(2);
+    await expect(page.locator(".history-chart")).toBeHidden();
+    await page.locator("[data-history-scope='owned']").click();
+    const historyList = await page.locator(".history-detail-list").elementHandle();
+    await openPageByNav(page, "Explorar");
+    await page.getByRole("searchbox", { name: "Buscar" }).pressSequentially("june");
+    await expect(page.locator("#games-grid .game-card__title")).toHaveText(["Collection June"]);
+    expect(await historyList.evaluate((list) => list === document.querySelector(".history-detail-list"))).toBe(true);
+
+    releaseCharts();
+    await expect.poll(() => page.evaluate(() => typeof window.ApexCharts)).toBe("function");
+    await expect(page.locator("#history-panel .apexcharts-canvas")).toHaveCount(0);
+    for (let visit = 0; visit < 3; visit += 1) {
+      await openPageByNav(page, "Historial");
+      await expect(page.locator("#history-year-chart .apexcharts-canvas")).toHaveCount(1);
+      await expect(page.locator("#history-month-chart .apexcharts-canvas")).toHaveCount(1);
+      await openPageByNav(page, "Explorar");
+      await expect(page.locator("#history-panel .apexcharts-canvas")).toHaveCount(0);
+    }
+    expect(chartRequests).toBe(1);
+  } finally {
+    releaseCharts();
+  }
+});
+
+test("History keeps its list usable when the chart library fails to render", async ({ page }) => {
+  await useCatalogFixture(page, historyGames);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route(apexChartsResource, (route) => route.fulfill({
+    contentType: "text/javascript",
+    body: `${fs.readFileSync(localApexCharts, "utf8")}\n;ApexCharts.prototype.render = () => Promise.reject(new Error("Render failed"));`
+  }));
+  await page.goto(`${appUrl}#/history`);
+  await expect(page.locator("#history-charts-unavailable")).toHaveText("Los gráficos no están disponibles.");
+  await expect(page.locator(".history-chart")).toBeHidden();
+  await page.getByRole("combobox", { name: "Año", exact: true }).selectOption("2020");
+  await expect(page.locator(".history-detail-item")).toHaveText([/Archive December/, /Collection December/, /Archive January/]);
+  await expect(page.locator("#history-charts-unavailable")).toHaveText("Los gráficos no están disponibles.");
+  await expect(page).toHaveURL(`${appUrl}#/history?year=2020`);
+  expect(errors).toEqual([]);
+});
+
+test("a failed cover preserves the artwork space on Home, Browse and details", async ({ page }) => {
+  const brokenCover = "https://covers.example.test/unavailable.png";
+  const customCover = "assets/covers/sagrada-front.webp";
+  await useCatalogFixture(page, [
+    { id: 1, name: "Missing Artwork", own: true, acquisitionDate: "2021-07-10", imageUrl: brokenCover },
+    { id: 2, name: "Custom Artwork", own: true, acquisitionDate: "2021-06-10", imageUrl: customCover }
+  ], { language: "en", theme: "dark" });
+  let releaseCover;
+  const delayedCover = new Promise((resolve) => { releaseCover = resolve; });
+  await page.route(brokenCover, async (route) => {
+    await delayedCover;
+    await route.abort();
+  });
+  const homeCover = (name) => page.locator(".home-recent-item").filter({ hasText: name }).locator(".game-card__art");
+  const browseCover = (name) => page.locator(".game-card").filter({ hasText: name }).locator(".game-card__art");
+  try {
+    await page.goto(`${appUrl}#/home`, { waitUntil: "domcontentloaded" });
+    const missing = homeCover("Missing Artwork");
+    await expect(missing).toBeVisible();
+    await expect(missing.locator("img")).toHaveCount(1);
+    const reserved = await missing.boundingBox();
+    releaseCover();
+    await expect(missing.locator("img")).toHaveCount(0);
+    await expect(missing).toHaveAttribute("data-initials", "MA");
+    await expect(missing).not.toHaveClass(/has-image/);
+    expect(await missing.boundingBox()).toMatchObject({ width: reserved.width, height: reserved.height });
+
+    await expect(homeCover("Custom Artwork")).toHaveClass(/has-image/);
+    await openPageByNav(page, "Browse");
+    await expect(browseCover("Missing Artwork")).toHaveAttribute("data-initials", "MA");
+    await expect(browseCover("Missing Artwork").locator("img")).toHaveCount(0);
+    await expect(browseCover("Missing Artwork")).not.toHaveClass(/has-image/);
+    await expect(browseCover("Custom Artwork")).toHaveClass(/has-image/);
+    const gridCover = await browseCover("Missing Artwork").boundingBox();
+    expect(gridCover.height).toBeCloseTo(gridCover.width, 0);
+
+    await page.getByRole("button", { name: /Missing Artwork/ }).click();
+    const detailCover = page.locator("#detail-cover");
+    await expect(detailCover).toHaveAttribute("data-initials", "MA");
+    await expect(detailCover.locator("img")).toHaveCount(0);
+    await expect(detailCover).not.toHaveClass(/has-image/);
+    expect((await detailCover.boundingBox()).height).toBeGreaterThan(200);
+    await page.locator("#details-close").click();
+    await page.getByRole("button", { name: /Custom Artwork/ }).click();
+    await expect(detailCover).toHaveClass(/has-image/);
+    await expect(detailCover.locator("img")).toHaveAttribute("src", customCover);
+    expect(await detailCover.locator("img").evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+  } finally {
+    releaseCover();
+  }
 });
 
 test("hash route hydrates archive filters with a canonical URL", async ({ page }) => {
@@ -1015,65 +1219,47 @@ test("Spanish detail tags are localized while their filter routes keep BGG value
   await expect(page.locator(".active-filters")).toContainText("Mecánica: Comunicación limitada");
 });
 
-test("history hash route hydrates scope, mode, year, and month", async ({ page }) => {
-  await page.goto(`${appUrl}#/history?mode=line`, { waitUntil: "load" });
-  const fixture = {
-    year: await page.locator(".history-list-card h3").textContent(),
-    month: await page.evaluate(() => {
-      const buttons = [...document.querySelectorAll("#history-month-selector [data-history-month]")];
-      const target = buttons.find((button) => {
-        const label = button.getAttribute("aria-label") || "";
-        const match = label.match(/:\s*(\d+)/);
-        return match && Number(match[1]) > 0;
-      });
-      return target ? target.getAttribute("data-history-month") : null;
-    })
-  };
-  expect(fixture.year).toBeTruthy();
-  expect(fixture.month).not.toBeNull();
+test("History chart and picker selections use the same shareable route", async ({ page }) => {
+  await useCatalogFixture(page, historyGames);
+  await useLocalHistoryCharts(page);
+  await page.goto(`${appUrl}#/history?scope=archive&year=2021`);
+  const years = page.getByRole("combobox", { name: "Año", exact: true });
+  const months = page.getByRole("combobox", { name: "Mes", exact: true });
+  const titles = page.locator(".history-detail-item");
+  const yearBars = page.locator("#history-year-chart .apexcharts-bar-area");
+  const monthBars = page.locator("#history-month-chart .apexcharts-bar-area");
+  await expect(years).toHaveValue("2021");
+  await yearBars.first().click();
+  await expect(years).toHaveValue("2020");
+  await expect(titles).toHaveText([/Archive December/, /Archive January/]);
+  await expect(page).toHaveURL(`${appUrl}#/history?scope=archive&year=2020`);
 
-  await page.goto(`${appUrl}#/history?mode=line&year=${fixture.year}&month=${fixture.month}`, { waitUntil: "load" });
+  await monthBars.nth(11).click();
+  await expect(months).toHaveValue("12");
+  await expect(titles).toHaveText([/Archive December/]);
+  await expect(page).toHaveURL(`${appUrl}#/history?scope=archive&year=2020&month=12`);
+  await monthBars.nth(11).click();
+  await expect(months).toHaveValue("");
+  await expect(titles).toHaveCount(2);
+  await expect(page).toHaveURL(`${appUrl}#/history?scope=archive&year=2020`);
 
-  await expect(page.locator("body")).toHaveAttribute("data-page", "history");
-  await expect(page.locator("[data-history-scope='all']")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator("[data-history-chart-mode='line']")).toHaveAttribute("aria-pressed", "true");
+  const line = page.getByRole("button", { name: "Línea", exact: true });
+  await line.click();
+  await expect(line).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".history-chart")).toHaveAttribute("data-chart-mode", "line");
   await expect(page.locator(".history-month-chart")).toHaveAttribute("data-chart-mode", "line");
-  await expect(page.locator(".history-list-card h3")).toContainText(String(fixture.year).trim());
-  await expect(page).toHaveURL(new RegExp(`#\\/history\\?mode=line&year=${String(fixture.year).trim()}&month=${fixture.month}$`));
-});
+  await months.selectOption("1");
+  await expect(months).toHaveValue("1");
+  await expect(titles).toHaveText([/Archive January/]);
+  const shareableUrl = `${appUrl}#/history?scope=archive&mode=line&year=2020&month=1`;
+  await expect(page).toHaveURL(shareableUrl);
 
-test("history interactions update the hash route", async ({ page }) => {
-  await page.goto(`${appUrl}#/history`, { waitUntil: "load" });
-
-  await page.locator("[data-history-scope='archive']").click();
-  await expect(page).toHaveURL(/#\/history\?scope=archive&year=\d+$/);
-
-  await page.locator("[data-history-chart-mode='line']").click();
-  await expect(page).toHaveURL(/#\/history\?scope=archive&mode=line&year=\d+$/);
-
-  const lastYearButton = page.locator("#history-year-selector [data-history-year]").last();
-  const selectedYear = await lastYearButton.getAttribute("data-history-year");
-  await lastYearButton.click({ force: true });
-  await expect(page).toHaveURL(new RegExp(`#\\/history\\?scope=archive&mode=line&year=${selectedYear}$`));
-
-  const monthWithData = await page.evaluate(() => {
-    const buttons = [...document.querySelectorAll("#history-month-selector [data-history-month]")];
-    const target = buttons.find((button) => {
-      const label = button.getAttribute("aria-label") || "";
-      const match = label.match(/:\s*(\d+)/);
-      return match && Number(match[1]) > 0;
-    });
-    return target ? target.getAttribute("data-history-month") : null;
-  });
-  expect(monthWithData).not.toBeNull();
-
-  await page.evaluate((month) => {
-    const button = document.querySelector(`#history-month-selector [data-history-month='${month}']`);
-    if (!(button instanceof HTMLButtonElement)) throw new Error("Month selector button unavailable");
-    button.click();
-  }, monthWithData);
-  await expect(page).toHaveURL(new RegExp(`#\\/history\\?scope=archive&mode=line&year=${selectedYear}&month=${monthWithData}$`));
+  await page.reload();
+  await expect(page).toHaveURL(shareableUrl);
+  await expect(line).toHaveAttribute("aria-pressed", "true");
+  await expect(years).toHaveValue("2020");
+  await expect(months).toHaveValue("1");
+  await expect(titles).toHaveText([/Archive January/]);
 });
 
 test("random hash route hydrates shared context", async ({ page }) => {

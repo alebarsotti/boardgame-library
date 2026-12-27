@@ -1,4 +1,5 @@
 const DATA_URL = "./data/games.json";
+const HISTORY_CHART_SCRIPT_URL = "https://cdn.jsdelivr.net/npm/apexcharts@5.15.0/dist/apexcharts.min.js";
 const INLINE_DATA_KEY = "__BGG_LIBRARY_DATA__";
 const STORAGE_KEY = "bgg-library-preferences-v4";
 const NAME_OVERRIDES_KEY = "bgg-library-name-overrides-v1";
@@ -47,10 +48,9 @@ let gameCardResizeObserver = null;
 let bodyScrollLockY = 0;
 let lastSerializedRoute = "";
 let detailShareFeedbackTimer = null;
-let historyCharts = {
-  yearly: null,
-  monthly: null
-};
+let historyChartScriptPromise = null;
+let historyRenderKey = null;
+const historyCharts = [];
 
 const translations = {
   es: {
@@ -303,18 +303,17 @@ const translations = {
     historyMetricExpansionMix: "Mix expansión/base",
     historyChartEyebrow: "Histograma anual",
     historyChartTitle: "Adquisiciones por año",
-    historyChartBody: "Tocá o enfocá una barra para comparar años y bajar al detalle.",
+    historyChartBody: "Elegí un año con el selector o desde el gráfico.",
     historyMonthChartEyebrow: "Detalle mensual",
     historyMonthChartTitle: "Cómo se repartió el año",
     historyMonthChartBody: "Desglosa el año seleccionado en meses para ver concentraciones y meses en blanco.",
     historyMonthChartPeak: "Mes más activo del año",
     historyMonthChartEmpty: "No hay meses con adquisiciones para este año.",
     historyMonthBarHint: "Cada barra representa adquisiciones registradas en ese mes del año elegido.",
-    historyCoverageTitle: "Cobertura de datos",
-    historyCoverageBody: "Las métricas de esta sección contemplan solo juegos con fecha de adquisición cargada.",
     historyCoverageSummary: "{dated} de {total} títulos en este alcance tienen fecha registrada.",
-    historyInsightsEyebrow: "Resumen y curiosidades",
-    historyInsightsTitle: "Lo más llamativo del total registrado",
+    historyGlobalTitle: "Estadísticas globales",
+    historyGlobalBody: "Colección y Archivo combinados.",
+    historyInsightsTitle: "Datos destacados del total",
     historyInsightTopMonth: "Mes más activo",
     historyInsightLongestGap: "Mayor pausa",
     historyInsightBestStreak: "Racha más larga",
@@ -329,8 +328,6 @@ const translations = {
     historyMetricAverageRatingSuffix: "{count} juegos con rating",
     historyMetricExpansionMixSuffix: "{expansions} exp. / {base} base",
     historyEmptyTitle: "No hay adquisiciones fechadas en este alcance",
-    historyEmptyBody: "Cambiá el alcance o cargá más fechas en la fuente de datos para habilitar esta vista.",
-    historySelectedYearFallback: "Elegí un año",
     historySelectedYearLabel: "Año",
     historySelectedMonthLabel: "Mes",
     historySelectedMonthFallback: "Todo el año",
@@ -342,6 +339,7 @@ const translations = {
     historyLineHint: "La línea conecta la cantidad registrada de cada año y mantiene la selección por punto.",
     historyMonthLineHint: "La línea conecta las adquisiciones registradas mes a mes dentro del año elegido.",
     historyMonthSelectionHint: "Tocá un mes para filtrar la lista; tocá de nuevo para volver al año completo.",
+    historyChartsUnavailable: "Los gráficos no están disponibles.",
     detailQuickFacts: "Datos clave",
     settingsEyebrow: "Preferencias",
     settingsTitle: "Ajustes de uso",
@@ -605,18 +603,17 @@ const translations = {
     historyMetricExpansionMix: "Expansion/base mix",
     historyChartEyebrow: "Yearly histogram",
     historyChartTitle: "Acquisitions by year",
-    historyChartBody: "Tap or focus a bar to compare years and drill into the titles below.",
+    historyChartBody: "Choose a year in the selector or on the chart.",
     historyMonthChartEyebrow: "Monthly detail",
     historyMonthChartTitle: "How the year was distributed",
     historyMonthChartBody: "Breaks the selected year into months to reveal clustering and quiet periods.",
     historyMonthChartPeak: "Busiest month in year",
     historyMonthChartEmpty: "No monthly acquisitions for this year.",
     historyMonthBarHint: "Each bar represents recorded acquisitions in that month of the selected year.",
-    historyCoverageTitle: "Data coverage",
-    historyCoverageBody: "Metrics in this view only include games with a recorded acquisition date.",
     historyCoverageSummary: "{dated} of {total} titles in this scope have a recorded date.",
-    historyInsightsEyebrow: "Summary and curiosities",
-    historyInsightsTitle: "What stands out across the full record",
+    historyGlobalTitle: "Global statistics",
+    historyGlobalBody: "Collection and Archive combined.",
+    historyInsightsTitle: "Highlights across all acquisitions",
     historyInsightTopMonth: "Busiest month",
     historyInsightLongestGap: "Longest gap",
     historyInsightBestStreak: "Longest streak",
@@ -631,8 +628,6 @@ const translations = {
     historyMetricAverageRatingSuffix: "{count} rated games",
     historyMetricExpansionMixSuffix: "{expansions} exp. / {base} base",
     historyEmptyTitle: "No dated acquisitions in this scope",
-    historyEmptyBody: "Switch scope or add more acquisition dates in the source data to unlock this view.",
-    historySelectedYearFallback: "Pick a year",
     historySelectedYearLabel: "Year",
     historySelectedMonthLabel: "Month",
     historySelectedMonthFallback: "Full year",
@@ -644,6 +639,7 @@ const translations = {
     historyLineHint: "The line connects the recorded count for each year and keeps point-based selection.",
     historyMonthLineHint: "The line connects recorded acquisitions month by month within the selected year.",
     historyMonthSelectionHint: "Tap a month to filter the list; tap it again to return to the full year.",
+    historyChartsUnavailable: "Charts are unavailable.",
     detailQuickFacts: "Quick facts",
     settingsEyebrow: "Preferences",
     settingsTitle: "Usage settings",
@@ -958,12 +954,17 @@ function bindEvents() {
   elements.randomPageContent.addEventListener("click", handleFilterRecoveryClick);
   document.querySelector("#details-close").addEventListener("click", () => closeDetails());
   elements.detailsDialog?.addEventListener("close", () => {
+    const closedGameId = elements.detailsContent.dataset.gameId;
     elements.detailsDialog.classList.remove("is-visible", "is-entering");
     elements.detailsContent.dataset.gameId = "";
     unlockBodyScroll();
     if (state.activeDetailGameId) {
       state.activeDetailGameId = null;
       writeRouteFromState();
+    }
+    if (state.activePage === "history") {
+      const target = document.getElementById(`history-game-${closedGameId}`) || document.querySelector("#history-title");
+      target.focus();
     }
   });
   elements.openFilters.addEventListener("click", openFiltersDialog);
@@ -1169,7 +1170,7 @@ function readHistoryRouteParams(params) {
   const parsedYear = Number(params.get(ROUTE_HISTORY_PARAM_MAP.year));
   const year = Number.isFinite(parsedYear) && availableYears.has(parsedYear) ? parsedYear : null;
   const parsedMonth = Number(params.get(ROUTE_HISTORY_PARAM_MAP.month));
-  const month = year && Number.isFinite(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12 ? parsedMonth : null;
+  const month = year && Number.isInteger(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12 ? parsedMonth : null;
 
   return {
     scope,
@@ -1458,6 +1459,9 @@ function handleHashChange() {
     && (previousPage !== "random" || previousStep !== state.randomWizardStep)) {
     focusRandomStage();
   }
+  if (state.activePage === "history" && previousPage !== "history" && !state.activeDetailGameId) {
+    document.querySelector("#history-title").focus();
+  }
 }
 
 function getShareableDetailUrl(gameId = state.activeDetailGameId) {
@@ -1577,6 +1581,7 @@ function setTheme(theme) {
   applyThemePreference();
   syncScoreBadges();
   renderThemeSegments();
+  if (state.data && state.activePage === "history") renderAcquisitionHistoryPage();
 }
 
 function getEffectiveTheme() {
@@ -1612,6 +1617,7 @@ function setActivePage(page, options = {}) {
   }
   if (renderNow) render();
   if (renderNow && enteringRandom) focusRandomStage();
+  if (renderNow && page === "history") document.querySelector("#history-title").focus();
   if (renderNow && !enteringRandom && page === "random" && mobileLayout.matches) elements.randomMenuToggle.focus();
   if (syncRoute) writeRouteFromState({ replace });
 }
@@ -2414,7 +2420,12 @@ function render() {
   renderFilterControls();
   renderGames();
   renderRandomPage();
-  renderAcquisitionHistoryPage();
+  if (state.activePage === "history") {
+    renderAcquisitionHistoryPage();
+  } else if (historyRenderKey !== null) {
+    destroyHistoryCharts();
+    historyRenderKey = null;
+  }
   syncDetailsDialogState();
 }
 
@@ -2654,57 +2665,35 @@ function renderHomeRecent(copy) {
   });
 }
 
-function setHistoryScope(scope, options = {}) {
-  const {
-    syncRoute = true,
-    replace = false,
-    renderNow = true
-  } = options;
-  if (!["owned", "archive", "all"].includes(scope)) return;
+function setHistoryScope(scope) {
+  if (!["owned", "archive", "all"].includes(scope) || state.historyScope === scope) return;
   state.historyScope = scope;
   state.historySelectedYear = null;
   state.historySelectedMonth = null;
-  if (renderNow) render();
-  if (syncRoute) writeRouteFromState({ replace });
+  renderAcquisitionHistoryPage();
+  writeRouteFromState();
 }
 
-function setHistorySelectedYear(year, options = {}) {
-  const {
-    syncRoute = true,
-    replace = false,
-    renderNow = true
-  } = options;
-  const normalized = Number(year);
-  if (!Number.isFinite(normalized)) return;
-  state.historySelectedYear = normalized;
+function setHistorySelectedYear(year) {
+  if (!Number.isInteger(year) || state.historySelectedYear === year) return;
+  state.historySelectedYear = year;
   state.historySelectedMonth = null;
-  if (renderNow) render();
-  if (syncRoute) writeRouteFromState({ replace });
+  renderAcquisitionHistoryPage();
+  writeRouteFromState();
 }
 
-function setHistorySelectedMonth(month, options = {}) {
-  const {
-    syncRoute = true,
-    replace = false,
-    renderNow = true
-  } = options;
-  const normalized = Number(month);
-  if (!Number.isFinite(normalized) || normalized < 1 || normalized > 12) return;
-  state.historySelectedMonth = state.historySelectedMonth === normalized ? null : normalized;
-  if (renderNow) render();
-  if (syncRoute) writeRouteFromState({ replace });
+function setHistorySelectedMonth(month) {
+  if (state.historySelectedMonth === month) return;
+  state.historySelectedMonth = month;
+  renderAcquisitionHistoryPage();
+  writeRouteFromState();
 }
 
-function setHistoryChartMode(mode, options = {}) {
-  const {
-    syncRoute = true,
-    replace = false,
-    renderNow = true
-  } = options;
-  if (!["bar", "line"].includes(mode)) return;
+function setHistoryChartMode(mode) {
+  if (!["bar", "line"].includes(mode) || state.historyChartMode === mode) return;
   state.historyChartMode = mode;
-  if (renderNow) render();
-  if (syncRoute) writeRouteFromState({ replace });
+  renderAcquisitionHistoryPage();
+  writeRouteFromState();
 }
 
 function setRandomWizardStep(step) {
@@ -2970,16 +2959,28 @@ function getMonthlyAcquisitionBreakdown(yearEntry) {
   };
 }
 
+function loadHistoryChartScript() {
+  if (!historyChartScriptPromise) {
+    historyChartScriptPromise = new Promise((resolve) => {
+      const script = document.createElement("script");
+      script.src = HISTORY_CHART_SCRIPT_URL;
+      script.onload = () => resolve(window.ApexCharts);
+      script.onerror = () => resolve(null);
+      document.head.append(script);
+    });
+  }
+  return historyChartScriptPromise;
+}
+
 function destroyHistoryCharts() {
-  Object.values(historyCharts).forEach((chart) => {
-    if (chart && typeof chart.destroy === "function") {
+  historyCharts.splice(0).forEach((chart) => {
+    try {
       chart.destroy();
+    } catch (error) {
+      // ApexCharts can throw during cleanup when rendering failed before its SVG was created.
+      console.warn("History chart cleanup failed.", error);
     }
   });
-  historyCharts = {
-    yearly: null,
-    monthly: null
-  };
 }
 
 function getHistoryChartTokens() {
@@ -3005,7 +3006,6 @@ function buildHistoryChartOptions({
   highlightIndex = -1,
   height,
   mode,
-  interactive = false,
   onSelect,
   copy
 }) {
@@ -3054,20 +3054,20 @@ function buildHistoryChartOptions({
       zoom: {
         enabled: false
       },
+      accessibility: {
+        keyboard: { enabled: false }
+      },
       animations: {
         enabled: true,
         easing: "easeinout",
         speed: 320
       },
-      events: interactive
-        ? {
-            dataPointSelection(_event, _chartContext, config) {
-              if (typeof onSelect !== "function") return;
-              if (!Number.isInteger(config?.dataPointIndex) || config.dataPointIndex < 0) return;
-              onSelect(config.dataPointIndex);
-            }
-          }
-        : {}
+      events: {
+        dataPointSelection(_event, _chartContext, config) {
+          if (!Number.isInteger(config?.dataPointIndex) || config.dataPointIndex < 0) return;
+          onSelect(config.dataPointIndex);
+        }
+      }
     },
     series: [
       {
@@ -3148,7 +3148,7 @@ function buildHistoryChartOptions({
       },
       labels: {
         trim: false,
-        hideOverlappingLabels: false,
+        hideOverlappingLabels: true,
         style: {
           colors: labels.map(() => tokens.muted),
           fontSize: "12px",
@@ -3200,67 +3200,61 @@ function buildHistoryChartOptions({
   };
 }
 
-function renderHistoryCharts({ history, selectedYear, selectedEntry, selectedMonth, monthlyBreakdown, copy }) {
-  destroyHistoryCharts();
+async function renderHistoryCharts(panel, { history, selectedYear, monthlyBreakdown, copy }) {
+  const ApexChartsCtor = window.ApexCharts || await loadHistoryChartScript();
+  const isCurrent = () => state.activePage === "history" && panel.isConnected;
+  if (!isCurrent()) return;
+  const layout = panel.parentElement;
+  const unavailable = document.querySelector("#history-charts-unavailable");
 
-  const ApexChartsCtor = window.ApexCharts;
-  if (typeof ApexChartsCtor !== "function") return;
-
-  const yearTarget = elements.historyPageContent?.querySelector("#history-year-chart");
-  const monthTarget = elements.historyPageContent?.querySelector("#history-month-chart");
-
-  if (yearTarget && history.years.length) {
-    const yearEntries = history.years.map((entry) => ({ count: entry.count }));
-    const yearLabels = history.years.map((entry) => String(entry.year));
-    const selectedIndex = history.years.findIndex((entry) => entry.year === selectedYear);
-    historyCharts.yearly = new ApexChartsCtor(
-      yearTarget,
-      buildHistoryChartOptions({
-        entries: yearEntries,
-        labels: yearLabels,
-        longLabels: yearLabels,
-        selectedIndex,
-        height: 320,
-        mode: state.historyChartMode,
-        interactive: true,
-        onSelect(dataPointIndex) {
-          const nextYear = history.years[dataPointIndex]?.year;
-          if (Number.isFinite(nextYear)) {
-            setHistorySelectedYear(nextYear);
-          }
-        },
-        copy
-      })
-    );
-    historyCharts.yearly.render();
+  if (typeof ApexChartsCtor !== "function") {
+    unavailable.textContent = copy.historyChartsUnavailable;
+    return;
   }
 
-  if (monthTarget && selectedEntry) {
-    const monthLabels = monthlyBreakdown.months.map((entry) => formatMonthNumber(entry.month, "short"));
-    const monthLongLabels = monthlyBreakdown.months.map((entry) => formatMonthNumber(entry.month, "long"));
-    const selectedIndex = monthlyBreakdown.months.findIndex((entry) => entry.month === selectedMonth);
-    const highlightIndex = monthlyBreakdown.months.findIndex((entry) => entry.month === monthlyBreakdown.peakMonth);
-    historyCharts.monthly = new ApexChartsCtor(
-      monthTarget,
-      buildHistoryChartOptions({
-        entries: monthlyBreakdown.months.map((entry) => ({ count: entry.count })),
-        labels: monthLabels,
-        longLabels: monthLongLabels,
-        selectedIndex,
-        highlightIndex,
-        height: 280,
-        mode: state.historyChartMode,
-        interactive: true,
-        onSelect(dataPointIndex) {
-          const nextMonth = monthlyBreakdown.months[dataPointIndex]?.month;
-          if (Number.isFinite(nextMonth)) {
-            setHistorySelectedMonth(nextMonth);
-          }
-        },
-        copy
-      })
-    );
-    historyCharts.monthly.render();
+  const yearTarget = panel.querySelector("#history-year-chart");
+  const monthTarget = panel.querySelector("#history-month-chart");
+  const yearLabels = history.years.map((entry) => String(entry.year));
+  const months = monthlyBreakdown.months;
+  const mode = state.historyChartMode;
+  panel.classList.remove("hidden");
+  layout.classList.add("history-layout--with-charts");
+
+  try {
+    historyCharts.push(new ApexChartsCtor(yearTarget, buildHistoryChartOptions({
+      entries: history.years,
+      labels: yearLabels,
+      longLabels: yearLabels,
+      selectedIndex: history.years.findIndex((entry) => entry.year === selectedYear),
+      height: 320,
+      mode,
+      onSelect(index) {
+        setHistorySelectedYear(history.years[index]?.year);
+      },
+      copy
+    })));
+    historyCharts.push(new ApexChartsCtor(monthTarget, buildHistoryChartOptions({
+      entries: months,
+      labels: months.map((entry) => formatMonthNumber(entry.month, "short")),
+      longLabels: months.map((entry) => formatMonthNumber(entry.month, "long")),
+      selectedIndex: months.findIndex((entry) => entry.month === state.historySelectedMonth),
+      highlightIndex: months.findIndex((entry) => entry.month === monthlyBreakdown.peakMonth),
+      height: 280,
+      mode,
+      onSelect(index) {
+        const month = months[index]?.month;
+        if (month) setHistorySelectedMonth(month === state.historySelectedMonth ? null : month);
+      },
+      copy
+    })));
+    await Promise.all(historyCharts.map(async (chart) => chart.render()));
+  } catch {
+    if (!isCurrent()) return;
+    if (panel.contains(document.activeElement)) document.querySelector("#history-year-selector").focus();
+    destroyHistoryCharts();
+    panel.classList.add("hidden");
+    layout.classList.remove("history-layout--with-charts");
+    unavailable.textContent = copy.historyChartsUnavailable;
   }
 }
 
@@ -3284,10 +3278,18 @@ function renderAcquisitionHistoryPage() {
 
   const copy = translations[state.language];
   const history = getAcquisitionHistory(state.historyScope);
-  const globalHistory = getAcquisitionHistory("all");
+  const selectedYear = ensureValidHistorySelection(history);
+  const renderKey = [state.language, getEffectiveTheme(), state.historyScope, selectedYear, state.historySelectedMonth, state.historyChartMode].join(":");
+  if (historyRenderKey === renderKey) return;
+
+  const content = elements.historyPageContent;
+  const focusedId = content.contains(document.activeElement) ? document.activeElement.id : "";
+  historyRenderKey = renderKey;
+  destroyHistoryCharts();
+
+  const globalHistory = state.historyScope === "all" ? history : getAcquisitionHistory("all");
   const summary = getAcquisitionHistorySummary(globalHistory);
   const insights = getAcquisitionHistoryInsights(globalHistory);
-  const selectedYear = ensureValidHistorySelection(history);
   const selectedEntry = history.years.find((entry) => entry.year === selectedYear) || null;
   const monthlyBreakdown = getMonthlyAcquisitionBreakdown(selectedEntry);
   const selectedMonthEntry = monthlyBreakdown.months.find((entry) => entry.month === state.historySelectedMonth) || null;
@@ -3296,7 +3298,7 @@ function renderAcquisitionHistoryPage() {
     ? state.historySelectedMonth
       ? `${selectedEntry.year} · ${formatMonthNumber(state.historySelectedMonth, "long")}`
       : String(selectedEntry.year)
-    : copy.historySelectedYearFallback;
+    : copy.historyEmptyTitle;
   const listEmptyLabel = state.historySelectedMonth ? copy.historyListEmptyMonth : copy.historyListEmpty;
   const rangeLabel = summary.firstYear && summary.lastYear
     ? summary.firstYear === summary.lastYear
@@ -3319,7 +3321,7 @@ function renderAcquisitionHistoryPage() {
     total: String(history.totalScopeCount)
   });
 
-  elements.historyPageContent.innerHTML = `
+  content.innerHTML = `
     <div class="history-page">
       <div class="section-heading">
         <div>
@@ -3340,6 +3342,7 @@ function renderAcquisitionHistoryPage() {
                   ([value, label]) => `
                     <button
                       class="segment-button ${state.historyScope === value ? "is-active" : ""}"
+                      id="history-scope-${value}"
                       data-history-scope="${escapeAttribute(value)}"
                       type="button"
                       aria-pressed="${state.historyScope === value ? "true" : "false"}"
@@ -3354,57 +3357,67 @@ function renderAcquisitionHistoryPage() {
         </div>
       </div>
 
-      <div class="history-kpis">
-        ${historyKpiCard(copy.historyMetricRecorded, `${globalHistory.datedCount}/${globalHistory.totalScopeCount}`)}
-        ${historyKpiCard(copy.historyMetricRange, rangeLabel)}
-        ${historyKpiCard(copy.historyMetricPeak, peakLabel)}
-        ${historyKpiCard(copy.historyMetricStillOwned, stillOwnedLabel, formatTemplate(copy.historyMetricStillOwnedSuffix, { count: String(insights.stillOwnedCount), total: String(globalHistory.datedCount) }))}
-        ${historyKpiCard(copy.historyMetricAverageRating, averageRatingLabel, formatTemplate(copy.historyMetricAverageRatingSuffix, { count: String(insights.averageRatingSamples) }))}
-        ${historyKpiCard(copy.historyMetricExpansionMix, expansionMixLabel, formatTemplate(copy.historyMetricExpansionMixSuffix, { expansions: String(insights.expansionCount), base: String(insights.baseCount) }))}
-      </div>
-
-      <article class="info-card history-card history-insights-card">
-        <div class="history-insights-card__header">
-          <div>
-            <p class="eyebrow">${escapeHtml(copy.historyInsightsEyebrow)}</p>
-            <h3>${escapeHtml(copy.historyInsightsTitle)}</h3>
+      <section class="info-card history-card history-period" aria-labelledby="history-period-title">
+        <div>
+          <h3 id="history-period-title">${escapeHtml(getHistoryScopeLabel(state.historyScope))}</h3>
+          <p>${escapeHtml(coverageSummary)}</p>
+          <p id="history-charts-unavailable" role="status"></p>
+        </div>
+        ${selectedEntry ? `
+          <div class="history-period__controls">
+            <label class="filter-control filter-control--select">
+              <span>${escapeHtml(copy.historySelectedYearLabel)}</span>
+              <select id="history-year-selector" aria-controls="history-titles">
+                ${history.years.map(({ year, count }) => `
+                  <option value="${year}" ${year === selectedYear ? "selected" : ""}>${year} (${count})</option>
+                `).join("")}
+              </select>
+            </label>
+            <label class="filter-control filter-control--select">
+              <span>${escapeHtml(copy.historySelectedMonthLabel)}</span>
+              <select id="history-month-selector" aria-controls="history-titles">
+                <option value="">${escapeHtml(copy.historySelectedMonthFallback)}</option>
+                ${monthlyBreakdown.months.map(({ month, count }) => `
+                  <option value="${month}" ${month === state.historySelectedMonth ? "selected" : ""}>${escapeHtml(formatMonthNumber(month, "long"))} (${count})</option>
+                `).join("")}
+              </select>
+            </label>
           </div>
-        </div>
-        <div class="history-insights-grid">
-          ${historyInsightCard(
-            copy.historyInsightTopMonth,
-            insights.topMonthKey ? formatMonthKey(insights.topMonthKey) : copy.notAvailable,
-            insights.topMonthCount ? `${insights.topMonthCount} ${copy.historyAcquisitionsLabel}` : copy.notAvailable
-          )}
-          ${historyInsightCard(
-            copy.historyInsightLongestGap,
-            insights.longestGapFrom && insights.longestGapTo ? `${formatAcquisitionDate(insights.longestGapFrom)} - ${formatAcquisitionDate(insights.longestGapTo)}` : copy.notAvailable,
-            insights.longestGapDays
-              ? formatTemplate(copy.historyInsightGapSuffix, { days: String(insights.longestGapDays) })
-              : copy.notAvailable
-          )}
-          ${historyInsightCard(
-            copy.historyInsightBestStreak,
-            insights.bestStreakStart && insights.bestStreakEnd ? `${formatAcquisitionDate(insights.bestStreakStart)} - ${formatAcquisitionDate(insights.bestStreakEnd)}` : copy.notAvailable,
-            insights.bestStreakCount <= 1
-              ? copy.historyInsightNoStreak
-              : formatTemplate(copy.historyInsightStreakSuffixPlural, { count: String(insights.bestStreakCount) })
-          )}
-          ${historyInsightCard(
-            copy.historyInsightTopMechanic,
-            insights.topMechanic || copy.notAvailable,
-            insights.topMechanicCount ? formatTemplate(copy.historyInsightCountSuffix, { count: String(insights.topMechanicCount) }) : copy.notAvailable
-          )}
-          ${historyInsightCard(
-            copy.historyInsightTopCategory,
-            insights.topCategory || copy.notAvailable,
-            insights.topCategoryCount ? formatTemplate(copy.historyInsightCountSuffix, { count: String(insights.topCategoryCount) }) : copy.notAvailable
-          )}
-        </div>
-      </article>
+        ` : ""}
+      </section>
 
       <div class="history-layout">
-        <div class="history-main-column">
+        <article class="info-card history-card history-list-card" id="history-titles" aria-labelledby="history-list-title">
+          <p class="eyebrow">${escapeHtml(copy.historyListTitle)}</p>
+          <h3 id="history-list-title">${escapeHtml(listHeading)}</h3>
+          <div class="history-detail-list">
+            ${
+              listGames.length
+                ? listGames
+                  .map(
+                    (game) => `
+                      <button class="history-detail-item" id="history-game-${escapeAttribute(game.id)}" data-history-game-id="${escapeAttribute(game.id)}" type="button">
+                        <div class="game-card__art history-detail-item__cover" id="history-detail-cover-${escapeAttribute(game.id)}"></div>
+                        <div class="history-detail-item__body">
+                          <div class="history-detail-item__header">
+                            <strong>${escapeHtml(getDisplayName(game))}</strong>
+                            <span class="history-detail-item__date">${escapeHtml(formatAcquisitionDate(game.acquisitionDate))}</span>
+                          </div>
+                          <div class="detail-meta">
+                            ${metaPill("players", formatPlayers(game))}
+                            ${metaPill("time", formatPlayTime(game))}
+                          </div>
+                        </div>
+                      </button>
+                    `
+                  )
+                  .join("")
+                : selectedEntry ? `<p class="history-list-empty">${escapeHtml(listEmptyLabel)}</p>` : ""
+            }
+          </div>
+        </article>
+        ${selectedEntry ? `
+        <div class="history-main-column hidden">
           <article class="info-card history-card history-chart-card">
             <p class="eyebrow">${escapeHtml(copy.historyChartEyebrow)}</p>
             <div class="history-chart-card__header">
@@ -3412,72 +3425,33 @@ function renderAcquisitionHistoryPage() {
                 <h3>${escapeHtml(copy.historyChartTitle)}</h3>
                 <p>${escapeHtml(copy.historyChartBody)}</p>
               </div>
-              <div class="history-chart-card__side">
-                <div class="history-chart-mode-control">
-                  <span class="sr-only">${escapeHtml(copy.historyChartModeLabel)}</span>
-                  <div class="segmented-control segmented-control--compact history-chart-mode-control__group" role="group" aria-label="${escapeAttribute(copy.historyChartModeLabel)}">
-                    ${[
-                      ["bar", copy.historyChartModeBar, "chartBar"],
-                      ["line", copy.historyChartModeLine, "chartLine"]
-                    ]
-                      .map(
-                        ([value, label, icon]) => `
-                          <button
-                            class="segment-button history-chart-mode-button ${state.historyChartMode === value ? "is-active" : ""}"
-                            data-history-chart-mode="${escapeAttribute(value)}"
-                            type="button"
-                            aria-pressed="${state.historyChartMode === value ? "true" : "false"}"
-                            aria-label="${escapeAttribute(label)}"
-                            title="${escapeAttribute(label)}"
-                          >
-                            ${iconMarkup(icon, "history-chart-mode-button__icon")}
-                          </button>
-                        `
-                      )
-                      .join("")}
-                  </div>
-                </div>
-                <div class="history-chart-card__legend">
-                  <span>${escapeHtml(copy.historySelectedYearLabel)}</span>
-                  <strong>${escapeHtml(selectedEntry ? String(selectedEntry.year) : copy.historySelectedYearFallback)}</strong>
-                  <small>${escapeHtml(
-                    selectedEntry
-                      ? `${selectedEntry.count} ${copy.historyAcquisitionsLabel}`
-                      : copy.historyBarHint
-                  )}</small>
-                </div>
+              <div class="segmented-control segmented-control--compact history-chart-mode-control" role="group" aria-label="${escapeAttribute(copy.historyChartModeLabel)}">
+                ${[
+                  ["bar", copy.historyChartModeBar, "chartBar"],
+                  ["line", copy.historyChartModeLine, "chartLine"]
+                ]
+                  .map(
+                    ([value, label, icon]) => `
+                      <button
+                        class="segment-button history-chart-mode-button ${state.historyChartMode === value ? "is-active" : ""}"
+                        id="history-mode-${value}"
+                        data-history-chart-mode="${escapeAttribute(value)}"
+                        type="button"
+                        aria-pressed="${state.historyChartMode === value ? "true" : "false"}"
+                        aria-label="${escapeAttribute(label)}"
+                        title="${escapeAttribute(label)}"
+                      >
+                        ${iconMarkup(icon, "history-chart-mode-button__icon")}
+                      </button>
+                    `
+                  )
+                  .join("")}
               </div>
             </div>
-            ${
-              history.years.length
-                ? `
-                  <div class="history-chart" data-chart-mode="${escapeAttribute(state.historyChartMode)}" aria-label="${escapeAttribute(copy.historyChartTitle)}">
-                    <div class="history-chart__canvas" id="history-year-chart"></div>
-                    <div class="sr-only" id="history-year-selector" aria-hidden="true">
-                      ${history.years
-                        .map(
-                          (entry) => `
-                            <button
-                              data-history-year="${escapeAttribute(entry.year)}"
-                              type="button"
-                              aria-label="${escapeAttribute(`${entry.year}: ${entry.count} ${copy.historyAcquisitionsLabel}`)}"
-                            >
-                              ${escapeHtml(String(entry.year))}
-                            </button>
-                          `
-                        )
-                        .join("")}
-                    </div>
-                  </div>
-                  <p class="history-chart__hint">${escapeHtml(state.historyChartMode === "line" ? copy.historyLineHint : copy.historyBarHint)}</p>
-                `
-                : `
-                  <div class="history-empty-state">
-                    <h3>${escapeHtml(copy.historyEmptyTitle)}</h3>
-                    <p>${escapeHtml(copy.historyEmptyBody)}</p>
-                  </div>
-                `
-            }
+            <div class="history-chart" data-chart-mode="${escapeAttribute(state.historyChartMode)}" aria-label="${escapeAttribute(copy.historyChartTitle)}">
+              <div class="history-chart__canvas" id="history-year-chart"></div>
+            </div>
+            <p class="history-chart__hint">${escapeHtml(state.historyChartMode === "line" ? copy.historyLineHint : copy.historyBarHint)}</p>
           </article>
 
           <article class="info-card history-card history-month-chart-card">
@@ -3507,113 +3481,99 @@ function renderAcquisitionHistoryPage() {
                 )}</small>
               </div>
             </div>
-            ${
-              selectedEntry
-                ? `
-                  <div class="history-month-chart" data-chart-mode="${escapeAttribute(state.historyChartMode)}" aria-label="${escapeAttribute(`${copy.historyMonthChartTitle} ${selectedEntry.year}`)}">
-                    <div class="history-month-chart__canvas" id="history-month-chart"></div>
-                    <div class="sr-only" id="history-month-selector" aria-hidden="true">
-                      ${monthlyBreakdown.months
-                        .map(
-                          (entry) => `
-                            <button
-                              data-history-month="${escapeAttribute(entry.month)}"
-                              type="button"
-                              aria-label="${escapeAttribute(`${formatMonthNumber(entry.month, "long")}: ${entry.count} ${copy.historyAcquisitionsLabel}`)}"
-                            >
-                              ${escapeHtml(formatMonthNumber(entry.month, "long"))}
-                            </button>
-                          `
-                        )
-                        .join("")}
-                    </div>
-                  </div>
-                  <p class="history-chart__hint">${escapeHtml(`${state.historyChartMode === "line" ? copy.historyMonthLineHint : copy.historyMonthBarHint} ${copy.historyMonthSelectionHint}`)}</p>
-                `
-                : `
-                  <div class="history-empty-state">
-                    <h3>${escapeHtml(copy.historyMonthChartTitle)}</h3>
-                    <p>${escapeHtml(copy.historyMonthChartEmpty)}</p>
-                  </div>
-                `
-            }
+            <div class="history-month-chart" data-chart-mode="${escapeAttribute(state.historyChartMode)}" aria-label="${escapeAttribute(`${copy.historyMonthChartTitle} ${selectedEntry.year}`)}">
+              <div class="history-month-chart__canvas" id="history-month-chart"></div>
+            </div>
+            <p class="history-chart__hint">${escapeHtml(`${state.historyChartMode === "line" ? copy.historyMonthLineHint : copy.historyMonthBarHint} ${copy.historyMonthSelectionHint}`)}</p>
           </article>
         </div>
-
-        <aside class="history-sidebar">
-          <article class="info-card history-card">
-            <p class="eyebrow">${escapeHtml(copy.historyCoverageTitle)}</p>
-            <h3>${escapeHtml(getHistoryScopeLabel(state.historyScope))}</h3>
-            <p>${escapeHtml(copy.historyCoverageBody)}</p>
-            <p class="history-coverage-note">${escapeHtml(coverageSummary)}</p>
-          </article>
-
-          <article class="info-card history-card history-list-card">
-            <p class="eyebrow">${escapeHtml(copy.historyListTitle)}</p>
-            <h3>${escapeHtml(listHeading)}</h3>
-            <div class="history-detail-list">
-              ${
-                listGames.length
-                  ? listGames
-                    .map(
-                      (game) => `
-                        <button class="history-detail-item" data-history-game-id="${escapeAttribute(game.id)}" type="button">
-                          <div class="game-card__art history-detail-item__cover" id="history-detail-cover-${escapeAttribute(game.id)}"></div>
-                          <div class="history-detail-item__body">
-                            <div class="history-detail-item__header">
-                              <strong>${escapeHtml(getDisplayName(game))}</strong>
-                              <span class="history-detail-item__date">${escapeHtml(formatAcquisitionDate(game.acquisitionDate))}</span>
-                            </div>
-                            <div class="detail-meta">
-                              ${metaPill("players", formatPlayers(game))}
-                              ${metaPill("time", formatPlayTime(game))}
-                            </div>
-                          </div>
-                        </button>
-                      `
-                    )
-                    .join("")
-                  : `<p class="history-list-empty">${escapeHtml(listEmptyLabel)}</p>`
-              }
-            </div>
-          </article>
-        </aside>
+        ` : ""}
       </div>
+
+      <section class="history-global" aria-labelledby="history-global-title">
+        <div class="history-global__heading">
+          <h3 id="history-global-title">${escapeHtml(copy.historyGlobalTitle)}</h3>
+          <p>${escapeHtml(copy.historyGlobalBody)}</p>
+        </div>
+        <div class="history-kpis">
+          ${historyKpiCard(copy.historyMetricRecorded, `${globalHistory.datedCount}/${globalHistory.totalScopeCount}`)}
+          ${historyKpiCard(copy.historyMetricRange, rangeLabel)}
+          ${historyKpiCard(copy.historyMetricPeak, peakLabel)}
+          ${historyKpiCard(copy.historyMetricStillOwned, stillOwnedLabel, formatTemplate(copy.historyMetricStillOwnedSuffix, { count: String(insights.stillOwnedCount), total: String(globalHistory.datedCount) }))}
+          ${historyKpiCard(copy.historyMetricAverageRating, averageRatingLabel, formatTemplate(copy.historyMetricAverageRatingSuffix, { count: String(insights.averageRatingSamples) }))}
+          ${historyKpiCard(copy.historyMetricExpansionMix, expansionMixLabel, formatTemplate(copy.historyMetricExpansionMixSuffix, { expansions: String(insights.expansionCount), base: String(insights.baseCount) }))}
+        </div>
+
+        <article class="info-card history-card history-insights-card">
+          <div class="history-insights-card__header">
+            <h3>${escapeHtml(copy.historyInsightsTitle)}</h3>
+          </div>
+          <div class="history-insights-grid">
+            ${historyInsightCard(
+              copy.historyInsightTopMonth,
+              insights.topMonthKey ? formatMonthKey(insights.topMonthKey) : copy.notAvailable,
+              insights.topMonthCount ? `${insights.topMonthCount} ${copy.historyAcquisitionsLabel}` : copy.notAvailable
+            )}
+            ${historyInsightCard(
+              copy.historyInsightLongestGap,
+              insights.longestGapFrom && insights.longestGapTo ? `${formatAcquisitionDate(insights.longestGapFrom)} - ${formatAcquisitionDate(insights.longestGapTo)}` : copy.notAvailable,
+              insights.longestGapDays
+                ? formatTemplate(copy.historyInsightGapSuffix, { days: String(insights.longestGapDays) })
+                : copy.notAvailable
+            )}
+            ${historyInsightCard(
+              copy.historyInsightBestStreak,
+              insights.bestStreakStart && insights.bestStreakEnd ? `${formatAcquisitionDate(insights.bestStreakStart)} - ${formatAcquisitionDate(insights.bestStreakEnd)}` : copy.notAvailable,
+              insights.bestStreakCount <= 1
+                ? copy.historyInsightNoStreak
+                : formatTemplate(copy.historyInsightStreakSuffixPlural, { count: String(insights.bestStreakCount) })
+            )}
+            ${historyInsightCard(
+              copy.historyInsightTopMechanic,
+              insights.topMechanic || copy.notAvailable,
+              insights.topMechanicCount ? formatTemplate(copy.historyInsightCountSuffix, { count: String(insights.topMechanicCount) }) : copy.notAvailable
+            )}
+            ${historyInsightCard(
+              copy.historyInsightTopCategory,
+              insights.topCategory || copy.notAvailable,
+              insights.topCategoryCount ? formatTemplate(copy.historyInsightCountSuffix, { count: String(insights.topCategoryCount) }) : copy.notAvailable
+            )}
+          </div>
+        </article>
+      </section>
     </div>
   `;
 
-  elements.historyPageContent.querySelectorAll("[data-history-scope]").forEach((button) => {
+  content.querySelectorAll("[data-history-scope]").forEach((button) => {
     button.addEventListener("click", () => setHistoryScope(button.dataset.historyScope));
   });
-  elements.historyPageContent.querySelectorAll("[data-history-chart-mode]").forEach((button) => {
+  content.querySelectorAll("[data-history-chart-mode]").forEach((button) => {
     button.addEventListener("click", () => setHistoryChartMode(button.dataset.historyChartMode));
   });
-  elements.historyPageContent.querySelectorAll("[data-history-year]").forEach((button) => {
-    button.addEventListener("click", () => setHistorySelectedYear(button.dataset.historyYear));
+  content.querySelector("#history-year-selector")?.addEventListener("change", (event) => {
+    setHistorySelectedYear(Number(event.target.value));
   });
-  elements.historyPageContent.querySelectorAll("[data-history-month]").forEach((button) => {
-    button.addEventListener("click", () => setHistorySelectedMonth(button.dataset.historyMonth));
+  content.querySelector("#history-month-selector")?.addEventListener("change", (event) => {
+    setHistorySelectedMonth(Number(event.target.value) || null);
   });
-  elements.historyPageContent.querySelectorAll("[data-history-game-id]").forEach((button) => {
+  content.querySelectorAll("[data-history-game-id]").forEach((button) => {
     button.addEventListener("click", () => {
       const game = getGameById(Number(button.dataset.historyGameId));
       if (game) openDetails(game);
     });
   });
 
-  (selectedEntry?.games || []).forEach((game) => {
-    const cover = elements.historyPageContent.querySelector(`#history-detail-cover-${CSS.escape(String(game.id))}`);
-    if (cover) injectCover(cover, game, 128);
+  listGames.forEach((game) => {
+    const cover = document.getElementById(`history-detail-cover-${game.id}`);
+    injectCover(cover, game, 128);
   });
 
-  renderHistoryCharts({
-    history,
-    selectedYear,
-    selectedEntry,
-    selectedMonth: state.historySelectedMonth,
-    monthlyBreakdown,
-    copy
-  });
+  const chartPanel = content.querySelector(".history-main-column");
+  if (chartPanel) renderHistoryCharts(chartPanel, { history, selectedYear, monthlyBreakdown, copy });
+  if (focusedId) {
+    const focusTarget = document.getElementById(focusedId) || document.querySelector("#history-title");
+    focusTarget.focus({ preventScroll: true });
+  }
 }
 
 function historyKpiCard(label, value, note = "") {
@@ -4079,7 +4039,7 @@ function openDetails(game, options = {}) {
   if (!elements.detailsDialog.open && !elements.detailsDialog.hasAttribute("open")) {
     lockBodyScroll();
     if (ensureDetailsDialogOpen()) {
-      if (!syncRoute && document.activeElement instanceof HTMLElement) {
+      if (!syncRoute && state.activePage !== "history" && document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
       }
       animateDetailsDialogIn();
@@ -4650,42 +4610,38 @@ function getAllowedRandomDrawCount(candidateCount) {
 
 function injectCover(container, game, width) {
   const displayName = getDisplayName(game);
-  container.innerHTML = "";
+  container.replaceChildren();
   container.style.removeProperty("--card-art-ratio");
-  if (game.imageUrl) {
-    container.classList.add("has-image");
-    container.innerHTML = `<img src="${escapeAttribute(game.imageUrl)}" alt="${escapeAttribute(displayName)}" loading="lazy" width="${width}" />`;
-    const image = container.querySelector("img");
-    if (image) {
-      const syncCoverRatio = () => {
-        if (!image.naturalWidth || !image.naturalHeight) return;
-        const aspect = image.naturalWidth / image.naturalHeight;
-        if (aspect >= 1.24) {
-          container.style.setProperty("--card-art-ratio", "11 / 8");
-        } else if (aspect <= 0.68) {
-          container.style.setProperty("--card-art-ratio", "2 / 3");
-        } else if (aspect <= 0.84) {
-          container.style.setProperty("--card-art-ratio", "4 / 5");
-        } else {
-          container.style.setProperty("--card-art-ratio", "1 / 1");
-        }
-      };
+  container.classList.remove("has-image");
+  container.dataset.initials = getInitials(displayName);
+  applyPlaceholderPalette(container, game, displayName);
+  if (!game.imageUrl) return;
 
-      if (image.complete) {
-        syncCoverRatio();
-        scheduleMasonryLayout();
-      } else {
-        image.addEventListener("load", () => {
-          syncCoverRatio();
-          scheduleMasonryLayout();
-        }, { once: true });
-      }
+  const image = document.createElement("img");
+  image.alt = displayName;
+  image.loading = "lazy";
+  image.width = width;
+  image.className = "cover-image--loading";
+  image.addEventListener("error", () => image.remove(), { once: true });
+  image.addEventListener("load", () => {
+    if (!image.isConnected) return;
+    const aspect = image.naturalWidth / image.naturalHeight;
+    if (aspect >= 1.24) {
+      container.style.setProperty("--card-art-ratio", "11 / 8");
+    } else if (aspect <= 0.68) {
+      container.style.setProperty("--card-art-ratio", "2 / 3");
+    } else if (aspect <= 0.84) {
+      container.style.setProperty("--card-art-ratio", "4 / 5");
+    } else {
+      container.style.setProperty("--card-art-ratio", "1 / 1");
     }
-  } else {
-    container.classList.remove("has-image");
-    container.dataset.initials = getInitials(displayName);
-    applyPlaceholderPalette(container, game, displayName);
-  }
+    image.classList.remove("cover-image--loading");
+    container.classList.add("has-image");
+    delete container.dataset.initials;
+    scheduleMasonryLayout();
+  }, { once: true });
+  image.src = game.imageUrl;
+  container.append(image);
 }
 
 function shouldHideFromBrowse(game) {
