@@ -48,6 +48,7 @@ The current dataset model includes collection metadata plus per-game fields such
 - Use recommendation shortcuts such as quick, duo, teaching-friendly, and heavy
 - Open a detail dialog for each game
 - Draw one to five distinct games at random from the filtered Browse or Archive results, up to the number available. When enough eligible games are available outside the recent draws for the same filters and collection, the draw uses that pool. Vetoes apply even when the draw needs to reuse recent games. Expansions with unresolved dependencies stay visible for reference and are excluded from draws and replacements.
+- When Browse or the Random review has no games, remove one filter using a suggestion that shows how many games it would recover. Up to two suggestions appear, with changes that keep the time limit first. The exact player count and collection stay the same. If one change can’t help, open the filters to edit them. Browser Back restores the previous filters.
 - On mobile, Random opens with a compact menu and puts the current question first. Review or edit the answers before drawing. Focus moves to the first result, and recent draws can be expanded below the results. Discard and replace a single game while keeping the other results, or remove a veto to make that game eligible again.
 - On mobile, Browse and Archive filters open in a dialog with a live result count. Changes apply as you make them. Use **See N games**, **Close**, or **Escape** to return to the results with focus on **Filters**.
 - Switch UI language between Spanish and English
