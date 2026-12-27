@@ -64,6 +64,19 @@ async function usePlayerCountFixture(page, { withSagradaExpansion = true, langua
   }, { games, language, theme });
 }
 
+async function useMobileDrawFixture(page, language, theme) {
+  const games = Array.from({ length: 6 }, (_, index) => ({
+    id: index + 1, name: `Table game ${index + 1}`, own: true, minPlayers: 1, maxPlayers: 8,
+    timeBand: "standard", weightBand: "light"
+  }));
+  await page.addInitScript(({ games, language, theme }) => {
+    Object.defineProperty(window, "__BGG_LIBRARY_DATA__", {
+      value: { games, summary: { ownCount: games.length, prevOwnedCount: 0, recommendations: { quick: 0 } } }
+    });
+    localStorage.setItem("bgg-library-preferences-v4", JSON.stringify({ language, theme }));
+  }, { games, language, theme });
+}
+
 function randomCandidateCount(page) {
   return page.locator("#random-page-summary .random-summary__metric").filter({
     hasText: /Opciones posibles|Eligible candidates/
@@ -151,7 +164,8 @@ test("desktop smoke covers theme, nav, browse, random, and footer", async ({ pag
   await expect(page.locator("body")).toHaveAttribute("data-page", "random");
   await expect(page.locator("#random-panel")).toBeVisible();
   await expect(page.locator("#random-browse-action svg")).toBeVisible();
-  await expect(page.locator("#random-page-trigger svg")).toBeVisible();
+  await expect(page.locator("#random-menu-toggle")).toBeHidden();
+  await expect(page.locator(".random-page-layout")).toHaveCSS("grid-template-areas", '"sidebar stage"');
 
   await openPageByNav(page, "Historial");
   await expect(page.locator("body")).toHaveAttribute("data-page", "history");
@@ -287,8 +301,185 @@ test("every displayed catalog title is searchable by ID in both languages and se
 test.describe("mobile smoke", () => {
   test.use({
     ...mobileDevice,
+    viewport: { width: 390, height: 844 },
     colorScheme: "dark"
   });
+
+  for (const { language, theme, count } of [
+    { language: "es", theme: "light", count: 1 },
+    { language: "en", theme: "dark", count: 5 }
+  ]) {
+    test(`mobile ${language}/${theme} wizard prioritizes the question and the first of ${count} results`, async ({ page }) => {
+      await useMobileDrawFixture(page, language, theme);
+      await page.goto(`${appUrl}#/browse`);
+      await page.locator("#toolbar-random").click();
+      const heading = page.locator("#random-page-content h3");
+      const next = page.locator("[data-wizard-next]");
+      const option = (value) => page.locator(`[data-wizard-choice="${value}"]`);
+      const menu = page.locator("#random-menu-toggle");
+      await expect(heading).toHaveText(language === "es" ? "¿Cuántas personas juegan?" : "How many people are playing?");
+      await expect(heading).toBeFocused();
+      await expect(menu).toHaveAttribute("aria-expanded", "false");
+      await expect(page.locator("#page-nav")).toBeHidden();
+      await menu.press("Enter");
+      await expect(page.locator("#page-nav")).toBeVisible();
+      await menu.press("Escape");
+      await expect(menu).toBeFocused();
+      await expect(page.locator("#page-nav")).toBeHidden();
+      await expect(page.locator("#random-history-card")).toBeHidden();
+      await page.evaluate(() => document.fonts.ready.then(() => {}));
+      expect(await page.evaluate(() => ({ width: innerWidth, height: innerHeight, scroll: scrollY })))
+        .toEqual({ width: 390, height: 844, scroll: 0 });
+      for (const element of await page.locator("#random-page-content h3, [data-wizard-choice], #random-page-content summary, [data-wizard-next]").all()) {
+        await expect(element).toBeInViewport({ ratio: 1 });
+      }
+
+      await option("6").press("Space");
+      await expect(option("6")).toBeFocused();
+      await expect(option("6")).toHaveAttribute("aria-pressed", "true");
+      await expect(option("6").locator("svg")).toBeVisible();
+      await expect(option("5").locator("svg")).toBeHidden();
+      const contrast = await option("6").evaluate((button) => {
+        const luminance = (color) => {
+          const channels = color.match(/[\d.]+/g).slice(0, 3).map((channel) => {
+            const value = Number(channel) / 255;
+            return value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4;
+          });
+          return channels[0] * .2126 + channels[1] * .7152 + channels[2] * .0722;
+        };
+        const { color, backgroundColor } = getComputedStyle(button);
+        const values = [luminance(color), luminance(backgroundColor)].sort((a, b) => b - a);
+        return (values[0] + .05) / (values[1] + .05);
+      });
+      expect(contrast).toBeGreaterThanOrEqual(4.5);
+      await next.press("Enter");
+      await expect(heading).toBeFocused();
+      await expect(heading).toHaveText(language === "es" ? "¿Cuánto tiempo tienen?" : "How much time do you have?");
+      await option("quick,standard").press("Space");
+      await expect(option("quick,standard")).toBeFocused();
+      await next.press("Enter");
+      await expect(heading).toBeFocused();
+      await option("light").press("Space");
+      await expect(option("light")).toBeFocused();
+      await next.press("Enter");
+      await option(String(count)).press("Space");
+      await expect(option(String(count))).toBeFocused();
+      await next.press("Enter");
+      await expect(heading).toBeFocused();
+      await expect(page.locator('[data-wizard-edit="3"] strong')).toHaveText(
+        language === "es" ? "1 opción" : "5 options"
+      );
+      const draw = page.getByRole("button", { name: language === "es" ? "Sortear ahora" : "Draw now", exact: true });
+      await expect(draw).toHaveCount(1);
+      await draw.press("Enter");
+      const cards = page.locator(".random-result-card");
+      await expect(cards).toHaveCount(count);
+      const firstTitle = cards.first().locator("h4");
+      await expect(firstTitle).toBeFocused();
+      await expect(firstTitle).toBeInViewport({ ratio: 1 });
+      await expect(page.locator("#random-edit-filters")).toBeInViewport();
+      const history = page.locator("#random-history-card");
+      await expect(history).toBeVisible();
+      await expect(history).toHaveJSProperty("open", false);
+      expect((await history.boundingBox()).y).toBeGreaterThan((await cards.last().boundingBox()).y);
+      await history.locator("summary").press("Enter");
+      await expect(history.locator(".random-history-entry")).toHaveCount(count);
+      await expect(history.locator(".random-history-entry").first()).toBeVisible();
+
+      const slot = count - 1;
+      const previous = await cards.locator("h4").allTextContents();
+      await cards.nth(slot).locator("[data-random-result-veto]").press("Enter");
+      await expect(cards.nth(slot).locator("h4")).toBeFocused();
+      const updated = await cards.locator("h4").allTextContents();
+      expect(updated.slice(0, slot)).toEqual(previous.slice(0, slot));
+      expect(updated[slot]).not.toBe(previous[slot]);
+      const undo = page.locator("[data-random-undo-veto]");
+      await expect(undo).toContainText(previous[slot]);
+      await undo.press("Enter");
+      await expect(undo).toHaveCount(0);
+      await page.locator("#random-edit-filters").click();
+      await expect(heading).toBeFocused();
+      await expect(option("6")).toHaveAttribute("aria-pressed", "true");
+    });
+  }
+
+  test("the enlarged wizard text and custom player count remain reachable", async ({ page }) => {
+    await useMobileDrawFixture(page, "es", "dark");
+    await page.goto(`${appUrl}#/random`);
+    await page.addStyleTag({ content: "html { font-size: 200%; }" });
+    const custom = page.locator("#random-page-content summary");
+    await custom.click();
+    await page.locator("#wizard-player-count").fill("12");
+    await page.locator("#wizard-player-count").press("Enter");
+    await expect(custom).toBeFocused();
+    await expect(custom).toContainText("12");
+    await expect(custom.locator("svg")).toBeVisible();
+    await expect(page.locator('[data-wizard-choice=""]').first()).toHaveAttribute("aria-pressed", "false");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    await page.locator("[data-wizard-next]").click();
+    await expect(page.locator("#random-page-content h3")).toBeFocused();
+  });
+
+  for (const { language, theme, section, label } of [
+    { language: "es", theme: "light", section: "browse", label: ["Ver 3 juegos", "Ver 1 juego", "Ver 0 juegos"] },
+    { language: "en", theme: "dark", section: "archive", label: ["See 2 games", "See 1 game", "See 0 games"] }
+  ]) {
+    test(`mobile ${section} filters keep focus inside and update their fixed results action`, async ({ page }) => {
+      await useSearchFixture(page, { language, theme });
+      await page.goto(`${appUrl}#/${section}`);
+      const trigger = page.locator("#open-filters");
+      const dialog = page.getByRole("dialog");
+      const close = dialog.locator("#close-filters");
+      const search = dialog.getByRole("searchbox");
+      const results = dialog.locator("#show-filter-results");
+      await trigger.press("Enter");
+      await expect(dialog).toBeVisible();
+      await expect(close).toBeFocused();
+      await expect(trigger).toHaveAttribute("aria-expanded", "true");
+      await expect(page.locator("body")).toHaveCSS("position", "fixed");
+      await expect(results).toHaveText(label[0]);
+      await close.press("Shift+Tab");
+      await expect(results).toBeFocused();
+      await results.press("Tab");
+      await expect(close).toBeFocused();
+      await close.press("Tab");
+      await expect(search).toBeFocused();
+      await page.locator("#page-nav button").first().evaluate((button) => button.focus());
+      await expect(search).toBeFocused();
+      await search.fill(section === "browse" ? "Cartógrafos" : "Travel Dice");
+      await expect(results).toHaveText(label[1]);
+      await expect(search).toBeFocused();
+      const duration = dialog.locator('[data-filter-key="duration"][data-filter-value="epic"]');
+      await duration.press("Space");
+      await expect(duration).toBeFocused();
+      await expect(results).toHaveText(label[2]);
+      const options = dialog.locator(".filters__options");
+      const before = await results.boundingBox();
+      const scroll = await options.evaluate((node) => {
+        node.scrollTop = node.scrollHeight;
+        return node.scrollTop;
+      });
+      expect(scroll).toBeGreaterThan(0);
+      expect(await results.boundingBox()).toEqual(before);
+      await expect(close).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await expect(trigger).toBeFocused();
+      await expect(trigger).toHaveAttribute("aria-expanded", "false");
+      await expect(page.locator("body")).not.toHaveCSS("position", "fixed");
+      await trigger.press("Enter");
+      await search.press("Escape");
+      await expect(trigger).toBeFocused();
+      await trigger.press("Enter");
+      await expect(search).toHaveValue(section === "browse" ? "Cartógrafos" : "Travel Dice");
+      await close.press("Enter");
+      await expect(trigger).toBeFocused();
+      await trigger.press("Enter");
+      await results.press("Enter");
+      await expect(trigger).toBeFocused();
+      await expect(page.locator(".game-card")).toHaveCount(0);
+    });
+  }
 
   test("exact and custom player counts survive history and preserve the archive draw source", async ({ page }) => {
     await usePlayerCountFixture(page, { language: "en", theme: "dark" });
@@ -715,19 +906,31 @@ test("random hash route hydrates shared context", async ({ page }) => {
   await expect(page.locator("#random-page-summary")).toContainText("Mejor cantidad: 2");
   await expect(page.locator("#random-page-summary")).toContainText("Edad");
   await expect(page.locator("#random-page-summary")).toContainText("Rec: Ideal para 2");
-  await expect(page.locator("#random-draw-count")).toHaveValue("2");
   await expect(page).toHaveURL(/#\/random\?scope=archive&players=2&duration=quick%2Cstandard&weight=light%2Cheavy&lang=english&best=2&age=adult&rec=duo&draw=2$/);
+  for (let step = 0; step < 4; step += 1) await page.locator("[data-wizard-next]").click();
+  const count = await randomCandidateCount(page).textContent();
+  await expect(page.locator('[data-wizard-edit="3"] strong')).toHaveText(Number(count) === 1 ? "1 opción" : "2 opciones");
+  await expect(page.getByRole("button", { name: "Sortear ahora", exact: true })).toHaveCount(1);
 });
 
 test("random interactions update hash and preserve workspace context", async ({ page }) => {
+  await page.addInitScript(() => {
+    const games = [1, 2].map((id) => ({
+      id, own: true, name: `Munchkin ${id}`, minPlayers: 2, maxPlayers: 4, timeBand: "quick"
+    }));
+    Object.defineProperty(window, "__BGG_LIBRARY_DATA__", { value: {
+      games, summary: { ownCount: games.length, prevOwnedCount: 0, recommendations: { quick: 2 } }
+    } });
+  });
   await page.goto(`${appUrl}#/browse?search=munchkin&rec=quick`, { waitUntil: "load" });
   await openPageByNav(page, "Azar");
 
   await expect(page.locator("body")).toHaveAttribute("data-page", "random");
   await expect(page).toHaveURL(/#\/random\?search=munchkin&rec=quick$/);
 
-  await page.locator("#random-draw-count").selectOption("2");
-  await expect(page).toHaveURL(/#\/random\?search=munchkin&rec=quick&draw=2$/);
+  for (let step = 0; step < 3; step += 1) await page.locator("[data-wizard-next]").click();
+  await page.locator('[data-wizard-choice="2"]').click();
+  await expect(page).toHaveURL(/#\/random\?search=munchkin&rec=quick&draw=2&step=3$/);
 
   await page.locator("#random-browse-action").click();
   await expect(page.locator("body")).toHaveAttribute("data-page", "browse");

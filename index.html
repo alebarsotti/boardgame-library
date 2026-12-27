@@ -28,7 +28,8 @@
             <p class="eyebrow" data-i18n="brandEyebrow"></p>
             <h1 class="brand-title" data-i18n="brandTitle">Ludoteca de Ale</h1>
           </div>
-          <div class="topbar__controls">
+          <button class="button button--ghost button--small mobile-only" id="random-menu-toggle" type="button" aria-controls="topbar-controls" aria-expanded="false"></button>
+          <div class="topbar__controls" id="topbar-controls">
             <div class="theme-switch theme-switch--topbar">
               <div class="theme-toggle" id="theme-segment-header" aria-label="Theme"></div>
             </div>
@@ -69,62 +70,69 @@
               <div class="filters__header">
                 <div>
                   <p class="eyebrow" data-i18n="filterEyebrow"></p>
-                  <h2 data-i18n="filterTitle"></h2>
+                  <h2 id="filters-title" data-i18n="filterTitle"></h2>
                 </div>
-                <button class="button button--ghost button--small mobile-only" id="close-filters" type="button">
+                <button class="button button--ghost button--small mobile-only" id="close-filters" type="button" autofocus>
                   <span data-i18n="close"></span>
                 </button>
               </div>
 
-              <label class="field">
-                <span data-i18n="searchLabel"></span>
-                <input id="search-input" type="search" />
-              </label>
+              <div class="filters__options">
+                <label class="field">
+                  <span data-i18n="searchLabel"></span>
+                  <input id="search-input" type="search" />
+                </label>
 
-              <div class="field-grid">
-                <div class="field" role="group" aria-labelledby="players-filter-label">
-                  <span id="players-filter-label" data-i18n="playersLabel"></span>
-                  <div class="filter-control" id="players-filter"></div>
+                <div class="field-grid">
+                  <div class="field" role="group" aria-labelledby="players-filter-label">
+                    <span id="players-filter-label" data-i18n="playersLabel"></span>
+                    <div class="filter-control" id="players-filter"></div>
+                  </div>
+                  <label class="field">
+                    <span data-i18n="durationLabel"></span>
+                    <div class="filter-control" id="time-filter"></div>
+                  </label>
                 </div>
-                <label class="field">
-                  <span data-i18n="durationLabel"></span>
-                  <div class="filter-control" id="time-filter"></div>
-                </label>
-              </div>
 
-              <div class="field-grid">
-                <label class="field">
-                  <span data-i18n="weightLabel"></span>
-                  <div class="filter-control" id="weight-filter"></div>
-                </label>
-                <label class="field">
-                  <span data-i18n="editionLanguageLabel"></span>
-                  <div class="filter-control" id="physical-language-filter"></div>
-                </label>
-              </div>
-
-              <div class="field-grid">
-                <label class="field">
-                  <span data-i18n="bestPlayersLabel"></span>
-                  <div class="filter-control" id="best-players-filter"></div>
-                </label>
-                <label class="field">
-                  <span data-i18n="ageLabel"></span>
-                  <div class="filter-control" id="age-filter"></div>
-                </label>
-              </div>
-
-              <div class="recommendations-card">
-                <div class="recommendations-card__header">
-                  <p class="eyebrow" data-i18n="recommendEyebrow"></p>
+                <div class="field-grid">
+                  <label class="field">
+                    <span data-i18n="weightLabel"></span>
+                    <div class="filter-control" id="weight-filter"></div>
+                  </label>
+                  <label class="field">
+                    <span data-i18n="editionLanguageLabel"></span>
+                    <div class="filter-control" id="physical-language-filter"></div>
+                  </label>
                 </div>
-                <div class="chip-list" id="recommendation-chips"></div>
+
+                <div class="field-grid">
+                  <label class="field">
+                    <span data-i18n="bestPlayersLabel"></span>
+                    <div class="filter-control" id="best-players-filter"></div>
+                  </label>
+                  <label class="field">
+                    <span data-i18n="ageLabel"></span>
+                    <div class="filter-control" id="age-filter"></div>
+                  </label>
+                </div>
+
+                <div class="recommendations-card">
+                  <div class="recommendations-card__header">
+                    <p class="eyebrow" data-i18n="recommendEyebrow"></p>
+                  </div>
+                  <div class="chip-list" id="recommendation-chips"></div>
+                </div>
+              </div>
+
+              <div class="filters__footer mobile-only">
+                <button class="button button--primary" id="show-filter-results" type="button"></button>
+                <span class="sr-only" id="filter-results-status" role="status"></span>
               </div>
             </aside>
 
             <section class="content">
               <div class="toolbar">
-                <button class="button button--ghost mobile-only" id="open-filters" type="button">
+                <button class="button button--ghost mobile-only" id="open-filters" type="button" aria-haspopup="dialog" aria-controls="filters-dialog" aria-expanded="false">
                   <span data-i18n="openFilters"></span>
                 </button>
                 <div class="toolbar__summary">
@@ -160,34 +168,33 @@
         </section>
 
         <section class="page-panel hidden" id="random-panel" data-page="random">
-          <div class="section-heading">
-            <div>
+          <div class="section-heading random-page-heading">
+            <div class="random-page-heading__title">
               <p class="eyebrow" data-i18n="randomPageEyebrow"></p>
               <h2 data-i18n="randomPageTitle"></h2>
             </div>
+            <p class="random-page-heading__source eyebrow mobile-only" id="random-mobile-source"></p>
             <div class="section-heading__actions">
-              <button class="button button--ghost" id="random-browse-action" type="button" data-i18n="randomPageOpenWorkspace"></button>
-              <button class="button button--primary" id="random-page-trigger" type="button" data-i18n="randomAction"></button>
+              <button class="button button--ghost" id="random-browse-action" type="button"></button>
+              <button class="button button--ghost mobile-only hidden" id="random-edit-filters" type="button" data-i18n="randomEditFilters"></button>
             </div>
           </div>
           <div class="random-page-layout">
-            <div class="random-page-sidebar">
-              <article class="info-card random-scope-card">
-                <p class="eyebrow" data-i18n="randomSummaryTitle"></p>
-                <div class="random-summary" id="random-page-summary"></div>
-              </article>
-              <article class="info-card random-history-card">
-                <div class="random-history-card__header">
-                  <div>
-                    <p class="eyebrow" data-i18n="randomHistoryEyebrow"></p>
-                    <h3 data-i18n="randomHistoryTitle"></h3>
-                  </div>
-                  <p data-i18n="randomHistoryBody"></p>
-                </div>
-                <div id="random-page-history"></div>
-              </article>
-            </div>
             <article class="random-stage" id="random-page-content"></article>
+            <div class="random-page-sidebar">
+              <details class="info-card random-history-card hidden" id="random-history-card">
+                <summary class="random-disclosure">
+                  <span data-i18n="randomHistoryTitle"></span>
+                  <span class="random-history-card__count" id="random-history-count"></span>
+                </summary>
+                <div id="random-page-history"></div>
+              </details>
+              <details class="info-card random-scope-card" id="random-scope-card" open>
+                <summary class="random-disclosure mobile-only" data-i18n="randomSummaryTitle"></summary>
+                <p class="eyebrow random-scope-card__title" data-i18n="randomSummaryTitle"></p>
+                <div class="random-summary" id="random-page-summary"></div>
+              </details>
+            </div>
           </div>
         </section>
 
@@ -232,6 +239,8 @@
         </p>
       </footer>
     </div>
+
+    <dialog id="filters-dialog" aria-labelledby="filters-title"></dialog>
 
     <dialog class="modal" id="details-dialog">
       <button class="modal__close" id="details-close" type="button" aria-label="Close">

@@ -53,3 +53,36 @@ test("capture representative PR screenshots", async ({ browser, page }, testInfo
   await mobilePage.screenshot({ path: testInfo.outputPath("settings-mobile-dark.png"), fullPage: true });
   await mobile.close();
 });
+
+for (const theme of ["light", "dark"]) {
+  test(`capture mobile Random and Filters in ${theme}`, async ({ browser }, testInfo) => {
+    const context = await browser.newContext({
+      ...devices["iPhone 13"], viewport: { width: 390, height: 844 }, colorScheme: theme
+    });
+    try {
+      const page = await context.newPage();
+      await page.addInitScript((theme) => {
+        localStorage.setItem("bgg-library-preferences-v4", JSON.stringify({ theme, language: "es" }));
+      }, theme);
+      await page.goto(`${appUrl}#/browse`, { waitUntil: "load" });
+      await page.locator("#toolbar-random").click();
+      await page.locator('[data-wizard-choice="6"]').click();
+      await expect(page.locator("[data-wizard-next]")).toBeInViewport({ ratio: 1 });
+      await page.screenshot({ path: testInfo.outputPath(`random-first-step-mobile-${theme}.png`) });
+
+      await page.goto(`${appUrl}#/random?search=sagrada&players=6&step=4`, { waitUntil: "load" });
+      const draw = page.locator("[data-wizard-draw]");
+      if (await draw.isDisabled()) await page.goto(`${appUrl}#/random?step=4`, { waitUntil: "load" });
+      await draw.click();
+      await expect(page.locator(".random-result-card h4").first()).toBeFocused();
+      await page.screenshot({ path: testInfo.outputPath(`random-result-mobile-${theme}.png`) });
+
+      await page.goto(`${appUrl}#/browse?players=6`, { waitUntil: "load" });
+      await page.locator("#open-filters").click();
+      await expect(page.locator("#show-filter-results")).toBeInViewport({ ratio: 1 });
+      await page.screenshot({ path: testInfo.outputPath(`browse-filters-mobile-${theme}.png`) });
+    } finally {
+      await context.close();
+    }
+  });
+}
