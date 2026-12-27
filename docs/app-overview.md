@@ -42,12 +42,12 @@ The current dataset model includes collection metadata plus per-game fields such
 - Filter by exact player count in Browse, Archive, and Random. Choose 1–8 or enter a whole number above 8. The count is saved in shared URLs, and the best player count is a separate preference filter.
 - See the base game's player range and which owned expansions support larger groups on game cards, in details, and in draw results.
 - Switch between owned collection and archive views
-- Sort results by name, rating, rank, weight, or time
+- Sort Browse and Archive by name, rating, rank, weight, duration, effective maximum players, or acquisition date. Ascending shows the lowest values first, and descending shows the highest first. Missing values stay at the end. Ties use localized name, game ID, and collection entry ID. The shared URL saves the criterion and direction.
 - Toggle gallery and list views
 - Hide resolved expansions from top-level browsing while surfacing them within the base game detail
 - Use recommendation shortcuts such as quick, duo, teaching-friendly, and heavy
 - Open a detail dialog for each game
-- Draw from the filtered Browse or Archive results and set the number of games per draw separately from the player count. Archive draws use previously owned games. Expansions with unresolved dependencies stay visible for reference and are excluded from draws and replacements.
+- Draw one to five distinct games at random from the filtered Browse or Archive results, up to the number available. When enough eligible games are available outside the recent draws for the same filters and collection, the draw uses that pool. Vetoes apply even when the draw needs to reuse recent games. Expansions with unresolved dependencies stay visible for reference and are excluded from draws and replacements.
 - On mobile, Random opens with a compact menu and puts the current question first. Review or edit the answers before drawing. Focus moves to the first result, and recent draws can be expanded below the results. Discard and replace a single game while keeping the other results, or remove a veto to make that game eligible again.
 - On mobile, Browse and Archive filters open in a dialog with a live result count. Changes apply as you make them. Use **See N games**, **Close**, or **Escape** to return to the results with focus on **Filters**.
 - Switch UI language between Spanish and English

@@ -178,8 +178,10 @@ What this currently verifies:
 - section navigation still works across Home, Browse, Archive, Random, and Settings
 - dark mode can be activated and remains active after reload
 - a basic mobile pass keeps the theme control visible in Settings
+- sort direction, missing values, and reload behavior in Browse and Archive
+- random sampling without duplicates, including recent draws, vetoes, and replacements
 
-The test runner starts a local static server automatically, so there is no separate dev server step.
+The test runner opens `index.html` directly via `file://`.
 
 ### Generate representative screenshots for PRs
 

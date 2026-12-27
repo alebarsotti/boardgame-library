@@ -2407,40 +2407,48 @@ function getFilteredGames() {
     })
     .sort(sortGames);
 }
+
 function sortGames(left, right) {
-  if (state.filters.sort === "acquisitionDate") {
-    const leftHasDate = Number.isFinite(left.acquisitionTimestamp);
-    const rightHasDate = Number.isFinite(right.acquisitionTimestamp);
-    if (leftHasDate !== rightHasDate) return leftHasDate ? -1 : 1;
+  const { sort, sortDirection } = state.filters;
+  const comparison = compareGameSortValues(getGameSortValue(left, sort), getGameSortValue(right, sort), sortDirection);
+  if (comparison) return comparison;
 
-    const dateComparison = leftHasDate
-      ? left.acquisitionTimestamp - right.acquisitionTimestamp || getDisplayName(left).localeCompare(getDisplayName(right))
-      : getDisplayName(left).localeCompare(getDisplayName(right));
-    return state.filters.sortDirection === "desc" ? dateComparison * -1 : dateComparison;
-  }
+  const byName = sort === "name" ? 0 : compareGameSortValues(getGameSortValue(left, "name"), getGameSortValue(right, "name"));
+  return byName || left.id - right.id || (left.collId ?? 0) - (right.collId ?? 0);
+}
 
-  let comparison = 0;
-  switch (state.filters.sort) {
+function getGameSortValue(game, sort) {
+  let value;
+  switch (sort) {
     case "rating":
-      comparison = (right.averageRating ?? -1) - (left.averageRating ?? -1) || getDisplayName(left).localeCompare(getDisplayName(right));
+      value = game.averageRating;
       break;
     case "rank":
-      comparison = (left.rank ?? Number.MAX_SAFE_INTEGER) - (right.rank ?? Number.MAX_SAFE_INTEGER) || getDisplayName(left).localeCompare(getDisplayName(right));
+      value = game.rank;
       break;
     case "weight":
-      comparison = (right.avgWeight ?? -1) - (left.avgWeight ?? -1) || getDisplayName(left).localeCompare(getDisplayName(right));
+      value = game.avgWeight;
       break;
     case "time":
-      comparison = (left.playingTime ?? Number.MAX_SAFE_INTEGER) - (right.playingTime ?? Number.MAX_SAFE_INTEGER) || getDisplayName(left).localeCompare(getDisplayName(right));
+      value = game.playingTime;
       break;
     case "maxPlayers":
-      comparison = getEffectiveMaxPlayers(right) - getEffectiveMaxPlayers(left) || getDisplayName(left).localeCompare(getDisplayName(right));
+      value = getEffectiveMaxPlayers(game);
       break;
+    case "acquisitionDate":
+      return game.acquisitionTimestamp;
     default:
-      comparison = getDisplayName(left).localeCompare(getDisplayName(right));
-      break;
+      return getDisplayName(game).trim() || null;
   }
-  return state.filters.sortDirection === "desc" ? comparison * -1 : comparison;
+  // The catalog also uses zero for unranked games and unavailable metrics.
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function compareGameSortValues(left, right, direction = "asc") {
+  if (left === null) return right === null ? 0 : 1;
+  if (right === null) return -1;
+  const comparison = typeof left === "string" ? left.localeCompare(right, state.language) : left - right;
+  return direction === "desc" ? -comparison : comparison;
 }
 
 function matchesRecommendation(game, recommendation) {
@@ -4012,8 +4020,12 @@ function focusRandomHeading(heading) {
 }
 
 function getAvailableRandomCandidates(excludedIds = []) {
-  const excluded = new Set([...state.randomVetoedIds, ...excludedIds]);
-  return state.filteredGames.filter((game) => !isExpansionGame(game) && !excluded.has(game.id));
+  const unavailableIds = new Set([...state.randomVetoedIds, ...excludedIds]);
+  return state.filteredGames.filter((game) => {
+    if (isExpansionGame(game) || unavailableIds.has(game.id)) return false;
+    unavailableIds.add(game.id);
+    return true;
+  });
 }
 
 function getRandomReplacementCandidates(index) {
@@ -4421,13 +4433,18 @@ function serializeRandomContext(scope, filtersSnapshot) {
   });
 }
 
-function pickRandomGames(candidates, context, count) {
+function pickRandomGames(candidates, context, count, random = Math.random) {
   if (!candidates.length) return [];
   const recentIds = new Set(state.randomHistory.filter((entry) => entry.contextSignature === context.signature).map((entry) => entry.gameId));
   const freshPool = candidates.filter((game) => !recentIds.has(game.id));
-  const basePool = freshPool.length >= count ? freshPool : candidates;
-  const shuffled = [...basePool].sort(() => Math.random() - 0.5);
-  return shuffled.slice(0, Math.min(count, shuffled.length));
+  const drawCount = Math.min(Math.trunc(count), candidates.length);
+  const pool = freshPool.length >= drawCount ? freshPool : [...candidates];
+  // Partial Fisher–Yates: each slot takes a uniform pick from the remaining pool.
+  for (let index = 0; index < drawCount; index += 1) {
+    const pickedIndex = index + Math.floor(random() * (pool.length - index));
+    [pool[index], pool[pickedIndex]] = [pool[pickedIndex], pool[index]];
+  }
+  return pool.slice(0, drawCount);
 }
 
 function pushRandomHistory(games, context) {
@@ -4619,9 +4636,9 @@ function getDisplayName(game) {
   const override = getNameOverride(game.id);
   if (override) return override;
   if (state.language === "en") {
-    return game.originalName || game.name;
+    return game.originalName || game.name || "";
   }
-  return game.name || game.originalName;
+  return game.name || game.originalName || "";
 }
 
 function getSecondaryName(game) {

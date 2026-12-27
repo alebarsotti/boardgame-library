@@ -7,12 +7,6 @@ const appUrl = pathToFileURL(path.resolve(__dirname, "../index.html")).href;
 
 delete mobileDevice.defaultBrowserType;
 
-async function getVisibleTitles(page) {
-  return page.locator(".game-card__title").evaluateAll((nodes) =>
-    nodes.map((node) => node.textContent?.trim() || "").filter(Boolean)
-  );
-}
-
 async function useSearchFixture(page, preferences) {
   const games = [
     { id: 1, name: "7 Wonders Duel", own: true, maxPlayers: 2, searchText: "7 wonders duel" },
@@ -69,10 +63,17 @@ async function useMobileDrawFixture(page, language, theme) {
     id: index + 1, name: `Table game ${index + 1}`, own: true, minPlayers: 1, maxPlayers: 8,
     timeBand: "standard", weightBand: "light"
   }));
+  await useCatalogFixture(page, games, { language, theme });
+}
+
+async function useCatalogFixture(page, games, { language = "es", theme = "light" } = {}) {
   await page.addInitScript(({ games, language, theme }) => {
-    Object.defineProperty(window, "__BGG_LIBRARY_DATA__", {
-      value: { games, summary: { ownCount: games.length, prevOwnedCount: 0, recommendations: { quick: 0 } } }
-    });
+    const summary = {
+      ownCount: games.filter((game) => game.own).length,
+      prevOwnedCount: games.filter((game) => game.prevOwned).length,
+      recommendations: { quick: 0 }
+    };
+    Object.defineProperty(window, "__BGG_LIBRARY_DATA__", { value: { games, summary } });
     localStorage.setItem("bgg-library-preferences-v4", JSON.stringify({ language, theme }));
   }, { games, language, theme });
 }
@@ -1082,6 +1083,70 @@ test("guided random draw allows up to five results", async ({ page }) => {
   await expect(page.locator(".random-result-card")).toHaveCount(5);
 });
 
+test("random sampling covers all first picks and ordered pairs with controlled choices", async ({ page }) => {
+  await page.goto(appUrl);
+  const samples = await page.evaluate(() => {
+    const candidates = Object.freeze([1, 2, 3].map((id) => Object.freeze({ id })));
+    const context = { signature: "table" };
+    const sample = (count, choices) => pickRandomGames(candidates, context, count, () => choices.shift()).map((game) => game.id);
+    const firstChoices = [1 / 6, 1 / 2, 5 / 6];
+    const firstPicks = firstChoices.map((first) => sample(1, [first]));
+    const pairs = firstChoices.flatMap((first) => [1 / 4, 3 / 4].map((second) => sample(2, [first, second])));
+    const capped = sample(5, [0, 0, 0]);
+
+    state.randomHistory = [
+      { gameId: 1, contextSignature: "table" },
+      { gameId: 2, contextSignature: "other table" }
+    ];
+    const fresh = sample(2, [0, 0]);
+    const fallback = sample(3, [0, 0, 0]);
+    return { firstPicks, pairs, capped, fresh, fallback, source: candidates.map((game) => game.id) };
+  });
+  expect(samples).toEqual({
+    firstPicks: [[1], [2], [3]],
+    pairs: [[1, 2], [1, 3], [2, 1], [2, 3], [3, 2], [3, 1]],
+    capped: [1, 2, 3],
+    fresh: [2, 3],
+    fallback: [1, 2, 3],
+    source: [1, 2, 3]
+  });
+});
+
+test("draw and replacement keep vetoes when fresh games run out and preserve source order", async ({ page }) => {
+  const games = [4, 2, 1, 3].map((id) => ({ id, name: `Game ${id}`, own: true, minPlayers: 1, maxPlayers: 2 }));
+  games.push({ ...games[1], collId: 20 }, { ...games[0], id: 5, dependencyType: "expansion" });
+  await useCatalogFixture(page, games);
+  await page.goto(`${appUrl}#/random?draw=2&step=4`);
+  await expect(randomCandidateCount(page)).toHaveText("4");
+  await page.evaluate(() => { Math.random = () => 0; });
+
+  const sourceOrder = () => page.evaluate(() => ({
+    catalog: state.data.games.map(({ id, collId }) => [id, collId ?? null]),
+    filtered: state.filteredGames.map(({ id, collId }) => [id, collId ?? null])
+  }));
+  const originalOrder = await sourceOrder();
+  const titles = page.locator(".random-result-card h4");
+  await page.locator("[data-wizard-draw]").click();
+  await expect(titles).toHaveText(["Game 1", "Game 2"]);
+  expect(await sourceOrder()).toEqual(originalOrder);
+
+  await page.locator('[data-random-result-veto="0"]').click();
+  await expect(titles).toHaveText(["Game 3", "Game 2"]);
+  await expect(randomCandidateCount(page)).toHaveText("3");
+  expect(await sourceOrder()).toEqual(originalOrder);
+
+  await page.locator("#random-page-reroll").click();
+  await expect(titles).toHaveText(["Game 2", "Game 3"]);
+  await expect(page.locator("[data-random-undo-veto]")).toContainText("Game 1");
+  expect(await sourceOrder()).toEqual(originalOrder);
+
+  await page.goto(`${appUrl}#/random?draw=5&step=4`);
+  await page.reload();
+  await page.locator("[data-wizard-draw]").click();
+  await expect(titles).toHaveCount(4);
+  expect((await titles.allTextContents()).sort()).toEqual(["Game 1", "Game 2", "Game 3", "Game 4"]);
+});
+
 test("guided random draw blocks an empty pool and keeps review editable", async ({ page }) => {
   await page.goto(`${appUrl}#/random?search=no-such-game-xyz&step=4`, { waitUntil: "load" });
   await expect(page.locator(".random-wizard__warning")).toBeVisible();
@@ -1090,52 +1155,73 @@ test("guided random draw blocks an empty pool and keeps review editable", async 
   await expect(page.locator("#random-page-content")).toContainText("¿Cuántas personas juegan?");
 });
 
-test("browse supports ascending and descending sort direction", async ({ page }) => {
-  await page.goto(appUrl, { waitUntil: "load" });
-  await page.getByRole("button", { name: "Explorar", exact: true }).click();
-  await expect(page.locator("body")).toHaveAttribute("data-page", "browse");
+for (const { section, language, theme, mobile } of [
+  { section: "browse", language: "es", theme: "light", mobile: false },
+  { section: "archive", language: "en", theme: "dark", mobile: true }
+]) {
+  test.describe(`${section} sorting`, () => {
+    if (mobile) test.use(mobileDevice);
 
-  const sortSelect = page.locator("#sort-filter select");
-  await sortSelect.selectOption("name");
+    test("all criteria honor direction, missing values, ties and reload", async ({ page }) => {
+      const tied = { averageRating: 8, rank: 1, avgWeight: 4, playingTime: 30, acquisitionDate: "2000-01-01" };
+      const games = [
+        { ...tied, id: 4, name: "Zorro", originalName: "Fox", maxPlayers: 4, expansionIds: [8] },
+        { id: 2, name: "Águila", originalName: "Eagle", averageRating: 5, rank: 20, avgWeight: 1.5,
+          playingTime: 90, maxPlayers: 2, acquisitionDate: "1960-01-01" },
+        { ...tied, id: 3, name: "Ñandú", originalName: "Rhea", maxPlayers: 8 },
+        { ...tied, id: 1, name: "Ñandú", originalName: "Rhea", maxPlayers: 8 },
+        { id: 5, name: "Abeja", originalName: "Bee", averageRating: 0, rank: 0, avgWeight: 0,
+          playingTime: 0, maxPlayers: 0, acquisitionDate: "invalid" },
+        { id: 6, averageRating: null, rank: null, avgWeight: null, playingTime: null, maxPlayers: null },
+        { id: 7, name: "Nube", originalName: "Cloud" },
+        { id: 8, name: "Expansion", minPlayers: 5, maxPlayers: 8, dependencyType: "expansion", requiresGameId: 4 }
+      ].map((game) => ({ minPlayers: 1, own: section === "browse" || game.id === 8, prevOwned: section === "archive" && game.id !== 8, ...game }));
+      await useCatalogFixture(page, games, { language, theme });
+      await page.goto(`${appUrl}#/${section}`);
+      await expect(page.locator("html")).toHaveAttribute("lang", language);
+      await expect(page.locator("body")).toHaveAttribute("data-theme", theme);
 
-  await page.locator("[data-filter-key='sortDirection'][data-filter-value='asc']").click();
-  const ascendingTitles = await getVisibleTitles(page);
-  expect(ascendingTitles.length).toBeGreaterThan(1);
-  expect(ascendingTitles).toEqual([...ascendingTitles].sort((left, right) => left.localeCompare(right, "es")));
+      const ties = language === "es" ? [1, 3, 4] : [4, 1, 3];
+      const missing = [5, 7, 6];
+      const lowFirst = [2, ...ties, ...missing];
+      const highFirst = [...ties, 2, ...missing];
+      const nameOrder = language === "es"
+        ? [[5, 2, 7, 1, 3, 4, 6], [4, 1, 3, 7, 2, 5, 6]]
+        : [[5, 7, 2, 4, 1, 3, 6], [1, 3, 4, 2, 7, 5, 6]];
+      const orders = {
+        name: nameOrder,
+        rating: [lowFirst, highFirst],
+        rank: [highFirst, lowFirst],
+        weight: [lowFirst, highFirst],
+        time: [highFirst, lowFirst],
+        maxPlayers: [lowFirst, highFirst],
+        acquisitionDate: [lowFirst, highFirst]
+      };
 
-  await page.locator("[data-filter-key='sortDirection'][data-filter-value='desc']").click();
-  const descendingTitles = await getVisibleTitles(page);
-  expect(descendingTitles).toEqual([...descendingTitles].sort((left, right) => right.localeCompare(left, "es")));
-});
+      const sortSelect = page.locator("#sort-filter select");
+      const directionButton = (direction) => page.locator(`[data-filter-key="sortDirection"][data-filter-value="${direction}"]`);
+      const filteredIds = () => page.evaluate(() => state.filteredGames.map((game) => game.id));
+      const titles = new Map(games.map((game) => [game.id, (language === "es" ? game.name : game.originalName) || ""]));
 
-test("acquisition date sorting keeps undated games last in collection and archive", async ({ page }) => {
-  const expectAcquisitionOrder = async (direction) => {
-    const timestamps = await page.evaluate(() => state.filteredGames.map((game) => game.acquisitionTimestamp));
-    const dated = timestamps.filter((timestamp) => Number.isFinite(timestamp));
-    const expected = [...dated].sort((left, right) => direction === "asc" ? left - right : right - left);
-    expect(dated).toEqual(expected);
-    expect(timestamps.slice(dated.length).every((timestamp) => !Number.isFinite(timestamp))).toBe(true);
-  };
+      for (const [criterion, [ascending, descending]] of Object.entries(orders)) {
+        await sortSelect.selectOption(criterion);
+        for (const [direction, ids] of [["asc", ascending], ["desc", descending]]) {
+          await directionButton(direction).click();
+          await expect(page).toHaveURL(new RegExp(`#/${section}\\?sort=${criterion}&dir=${direction}&view=grid$`));
+          await expect(page.locator(".game-card__title")).toHaveText(ids.map((id) => titles.get(id)));
+          expect(await filteredIds(), `${criterion} ${direction}`).toEqual(ids);
+        }
+      }
 
-  await page.goto(appUrl, { waitUntil: "load" });
-  await openPageByNav(page, "Explorar");
-
-  const sortSelect = page.locator("#sort-filter select");
-  await expect(sortSelect).toContainText("Fecha de adquisición");
-  await sortSelect.selectOption("acquisitionDate");
-  await page.locator("[data-filter-key='sortDirection'][data-filter-value='desc']").click();
-  await expect(page).toHaveURL(/#\/browse\?sort=acquisitionDate&dir=desc&view=grid$/);
-  await expectAcquisitionOrder("desc");
-
-  await page.locator("[data-filter-key='sortDirection'][data-filter-value='asc']").click();
-  await expectAcquisitionOrder("asc");
-
-  await openPageByNav(page, "Archivo");
-  await sortSelect.selectOption("acquisitionDate");
-  await page.locator("[data-filter-key='sortDirection'][data-filter-value='desc']").click();
-  await expect(page).toHaveURL(/#\/archive\?sort=acquisitionDate&dir=desc&view=grid$/);
-  await expectAcquisitionOrder("desc");
-});
+      await page.reload();
+      await expect(page).toHaveURL(new RegExp(`#/${section}\\?sort=acquisitionDate&dir=desc&view=grid$`));
+      await expect(page.locator(".game-card__title")).toHaveCount(games.length - 1);
+      expect(await filteredIds()).toEqual(highFirst);
+      await expect(sortSelect).toHaveValue("acquisitionDate");
+      await expect(directionButton("desc")).toHaveAttribute("aria-pressed", "true");
+    });
+  });
+}
 
 test("expansion detail links back to its base game", async ({ page }) => {
   await page.goto(appUrl, { waitUntil: "load" });
