@@ -194,6 +194,189 @@ test("desktop smoke covers theme, nav, browse, random, and footer", async ({ pag
   await expect(page.locator("#theme-segment-settings").getByRole("button", { name: "Oscuro", exact: true })).toHaveClass(/is-active/);
 });
 
+test("Home shortcuts match Browse and link to a clean, shareable collection route", async ({ page }) => {
+  await useCatalogFixture(page, [
+    { id: 1, name: "Duel", own: true, bestPlayers: [2], timeBand: "quick" },
+    { id: 2, name: "Easy", own: true, bestPlayers: [4], tags: ["teaching-friendly"] },
+    { id: 3, name: "Grouped expansion", own: true, bestPlayers: [2], timeBand: "quick",
+      dependencyType: "expansion", requiresGameId: 1, tags: ["teaching-friendly"] },
+    { id: 4, name: "Unresolved expansion", own: true, timeBand: "quick", bggItemType: "boardgameexpansion" },
+    { id: 5, name: "Archived", prevOwned: true, bestPlayers: [2], timeBand: "quick", tags: ["teaching-friendly"] }
+  ]);
+  await page.goto(`${appUrl}#/archive?search=archived&players=6&duration=standard&rec=heavy`);
+  const previousRoute = page.url();
+  const previousFilters = await page.evaluate(() => state.filters);
+  await openPageByNav(page, "Inicio");
+  await expect(page.locator("#home-stats li")).toHaveText([
+    "4Cajas en estantería", "2Juegos base", "2Expansiones", "3Resultados en Explorar"
+  ]);
+  expect(await page.evaluate(() => state.filters)).toEqual(previousFilters);
+
+  for (const { label, filter, value, ids } of [
+    { label: "Para dos", filter: "Ideal para 2", value: "duo", ids: [1] },
+    { label: "Rápidos", filter: "Rápidos", value: "quick", ids: [1, 4] },
+    { label: "Fáciles de enseñar", filter: "Fáciles de enseñar", value: "teach", ids: [2] }
+  ]) {
+    const count = `${ids.length} ${ids.length === 1 ? "resultado" : "resultados"}`;
+    const link = page.getByRole("link", { name: `${label}, ${count}`, exact: true });
+    const href = await link.getAttribute("href");
+    const routeParams = new URLSearchParams(href.split("?")[1]);
+    expect(Object.fromEntries(routeParams)).toEqual({ sort: "name", dir: "asc", view: "grid", rec: value });
+    await link.press("Enter");
+    await expect(page).toHaveURL(`${appUrl}${href}`);
+    const resultsCount = page.locator("#results-count");
+    await expect(resultsCount).toHaveText(count);
+    await expect(resultsCount).toBeFocused();
+    await expect(page.locator("#active-filters [data-remove-filter]")).toHaveText([`Recomendaciones: ${filter}`]);
+    expect(await getSearchResultIds(page)).toEqual(ids);
+
+    await page.reload();
+    await expect(page.locator("#results-count")).toHaveText(count);
+    expect(await getSearchResultIds(page)).toEqual(ids);
+    await page.goBack();
+    await expect(page).toHaveURL(`${appUrl}#/home`);
+    await expect(link).toBeVisible();
+  }
+
+  await page.goBack();
+  await expect(page).toHaveURL(previousRoute);
+  expect(await page.evaluate(() => state.filters)).toEqual(previousFilters);
+});
+
+test("Home Quick games agrees with the current catalog", async ({ page }) => {
+  const catalogIds = new Set(catalog.map((game) => game.id));
+  const expected = catalog.filter((game) =>
+    game.own && game.timeBand === "quick" &&
+    !((game.dependencyType === "expansion" || game.bggItemType === "boardgameexpansion") && catalogIds.has(game.requiresGameId))
+  );
+
+  await page.goto(`${appUrl}#/home`);
+  const count = `${expected.length} resultados`;
+  await page.getByRole("link", { name: `Rápidos, ${count}`, exact: true }).click();
+  await expect(page.locator("#results-count")).toHaveText(count);
+});
+
+test("Home shows six dated collection additions and opens History in collection scope", async ({ page }) => {
+  const games = Array.from({ length: 7 }, (_, index) => ({
+    id: index + 1, name: `Owned ${index + 1}`, own: true, acquisitionDate: `2020-01-0${index + 1}`
+  }));
+  await useCatalogFixture(page, [
+    ...games,
+    { id: 8, name: "Archived", prevOwned: true, acquisitionDate: "2021-01-01" },
+    { id: 9, name: "Undated", own: true }
+  ], { language: "en" });
+  await page.goto(`${appUrl}#/history?scope=archive`);
+  await openPageByNav(page, "Home");
+  await expect(page.locator(".home-recent-item__title")).toHaveText([
+    "Owned 7", "Owned 6", "Owned 5", "Owned 4", "Owned 3", "Owned 2"
+  ]);
+  await page.locator(".home-recent-item").first().click();
+  await expect(page.locator("#detail-title")).toHaveText("Owned 7");
+  await page.goBack();
+  await expect(page.locator("#details-dialog")).toBeHidden();
+
+  await page.getByRole("link", { name: "View collection history" }).click();
+  await expect(page).toHaveURL(/#\/history\?scope=owned$/);
+  await expect(page.locator("#history-title")).toBeFocused();
+  await expect(page.getByRole("button", { name: "Collection", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".history-list-card h3")).toContainText("2020");
+});
+
+test("Home explains when acquisitions lack dates and omits an empty rules index", async ({ page }) => {
+  await useCatalogFixture(page, [
+    { id: 1, name: "Undated", own: true },
+    { id: 2, name: "Archived", prevOwned: true, acquisitionDate: "2021-01-01" }
+  ]);
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "BOARDGAME_RULES", { value: {} });
+  });
+  await page.goto(`${appUrl}#/home`);
+  await expect(page.locator("#home-rules")).toBeHidden();
+  await expect(page.locator("#home-recent-list")).toBeHidden();
+  await expect(page.getByText("Todavía no hay incorporaciones con fecha registrada.")).toBeVisible();
+  await page.getByRole("link", { name: "Ver historial de la colección" }).click();
+  await expect(page.getByRole("button", { name: "Colección", exact: true })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("Home rules follow the index and list base games once with localized titles and guide languages", async ({ page }) => {
+  await useCatalogFixture(page, [
+    { id: 1, name: "Nuevo juego", originalName: "New game", own: true },
+    { id: 2, name: "Expansion", own: true, dependencyType: "expansion", requiresGameId: 1 },
+    { id: 3, name: "Juego anterior", originalName: "Older game", prevOwned: true }
+  ], { language: "en" });
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "BOARDGAME_RULES", { value: {
+      1: { gameId: 1, language: "es", url: "./rules/new/index.html" },
+      2: { gameId: 2, language: "es", url: "./rules/expansion/index.html" },
+      3: { gameId: 3, language: "en", url: "./rules/older/index.html" }
+    } });
+  });
+  await page.goto(`${appUrl}#/home`);
+  const rules = page.getByRole("region", { name: "Rules at hand" });
+  await expect(rules.getByRole("link")).toHaveCount(2);
+  await expect(rules.getByRole("link", { name: "New game Spanish" })).toHaveAttribute("href", "./rules/new/index.html");
+  await expect(rules.getByRole("link", { name: "Older game English" })).toHaveAttribute("href", "./rules/older/index.html");
+});
+
+for (const { language, theme, mobile } of [
+  { language: "es", theme: "light", mobile: false },
+  { language: "en", theme: "dark", mobile: false },
+  { language: "es", theme: "dark", mobile: true },
+  { language: "en", theme: "light", mobile: true }
+]) {
+  test.describe(`Home in ${language}/${theme} on ${mobile ? "mobile" : "desktop"}`, () => {
+    if (mobile) test.use(mobileDevice);
+
+    test("keeps shortcuts above statistics and opens local guides with a way back", async ({ page }) => {
+      await page.addInitScript((preferences) => {
+        localStorage.setItem("bgg-library-preferences-v4", JSON.stringify(preferences));
+      }, { language, theme });
+      await page.goto(`${appUrl}#/home`);
+      await expect(page.locator("body")).toHaveAttribute("data-theme", theme);
+      await expect(page.locator("#page-nav button")).toHaveCount(6);
+      const shortcuts = page.locator("#home-shortcuts-list");
+      await expect(shortcuts.getByRole("link")).toHaveCount(3);
+      if (mobile) {
+        const shortcutsBox = await shortcuts.boundingBox();
+        const rulesBox = await page.locator("#home-rules").boundingBox();
+        const statsBox = await page.locator("#home-stats").boundingBox();
+        expect(shortcutsBox.y + shortcutsBox.height).toBeLessThan(rulesBox.y);
+        expect(rulesBox.y + rulesBox.height).toBeLessThan(statsBox.y);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(mobileDevice.viewport.width);
+      }
+
+      const guideLinks = page.getByRole("region", { name: language === "es" ? "Reglas a mano" : "Rules at hand" })
+        .getByRole("link");
+      await expect(guideLinks.first()).toBeVisible();
+      const guideHrefs = await guideLinks.evaluateAll((links) => links.map((link) => link.getAttribute("href")));
+      for (const href of guideHrefs) {
+        const link = guideLinks.and(page.locator(`[href="${href}"]`));
+        const guideLanguage = await link.getAttribute("hreflang");
+        const languageLabel = new Intl.DisplayNames([language], { type: "language" }).of(guideLanguage);
+        await expect(link).toContainText(languageLabel);
+        if (mobile) await link.tap();
+        else await link.click();
+        await expect(page).toHaveURL(new URL(href, appUrl).href);
+        await expect(page.locator(".rules-game-summary h1")).toBeVisible();
+        await expect(page.locator("body")).toHaveAttribute("data-theme", theme);
+        await page.goBack();
+        await expect(link).toBeVisible();
+      }
+
+      await guideLinks.first().click();
+      await page.getByRole("link", { name: "Volver a la Ludoteca de Ale" }).click();
+      await expect(page).toHaveURL(`${appUrl}#/home`);
+      await expect(guideLinks.first()).toBeVisible();
+
+      const quick = shortcuts.getByRole("link", { name: language === "es" ? /^Rápidos,/ : /^Quick games,/ });
+      if (mobile) await quick.tap();
+      else await quick.press("Enter");
+      await expect(page.locator("#results-count")).toBeFocused();
+      await expect(page.locator("[data-remove-filter='recommendation']")).toBeInViewport({ ratio: 1 });
+    });
+  });
+}
+
 test("Ideal para 2 only includes games whose best player count is 2", async ({ page }) => {
   await page.goto(`${appUrl}#/browse?search=dnup&rec=duo`, { waitUntil: "load" });
 

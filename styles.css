@@ -368,7 +368,6 @@ html[lang="es"] .brand-title {
 .toolbar__actions,
 .field-grid,
 .game-card__meta,
-.hero__stats,
 .active-filters,
 .chip-list,
 .game-card__tags,
@@ -380,10 +379,7 @@ html[lang="es"] .brand-title {
 .random-summary__meta,
 .random-page-sidebar,
 .section-heading__actions,
-.home-shortcuts,
-.home-stat-list,
-.settings-grid,
-.home-grid { display: flex; flex-wrap: wrap; gap: 12px; }
+.settings-grid { display: flex; flex-wrap: wrap; gap: 12px; }
 
 .page-nav { justify-content: flex-end; }
 .page-panel { display: block; }
@@ -504,6 +500,7 @@ html[lang="es"] .brand-title {
 .field input:focus-visible,
 .filter-control--select select:focus-visible,
 .game-card__button:focus-visible,
+.home-link:focus-visible,
 .home-recent-item:focus-visible,
 .modal__close:focus-visible,
 .expansion-card:focus-visible {
@@ -552,32 +549,99 @@ body[data-theme="dark"] .detail-share-button:hover:not([data-feedback-state="suc
   box-shadow: none;
 }
 
-.hero__stats {
+.home-shortcuts {
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: repeat(2, minmax(150px, 1fr));
-  gap: 12px;
   align-content: center;
-  align-self: stretch;
+  gap: 12px;
 }
 
-.stat-card,
+.home-shortcuts h3,
+.home-rules-card h3,
+.home-recent-card h3 {
+  margin: 0;
+  font-size: clamp(1.35rem, 1.9vw, 1.75rem);
+  line-height: 1.15;
+}
+
+.home-link-list,
+.home-stats {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.home-rules-card .home-link-list {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.home-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-inset);
+  color: var(--text);
+  font-weight: 800;
+  text-decoration: none;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.home-link:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-strong);
+}
+
+.home-link svg {
+  color: var(--accent);
+}
+
+.home-link__count {
+  min-width: 2.5em;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--surface-raised);
+  color: var(--accent-strong);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+body[data-theme="dark"] .home-link__count { color: var(--accent); }
+
+.home-link__language {
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.home-stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .home-stat {
-  flex: 1 1 140px;
-  min-width: 140px;
   padding: 14px;
   border-radius: var(--radius-md);
   background: var(--surface-raised);
   border: 1px solid var(--line);
 }
 
-.stat-card strong,
 .home-stat strong { display: block; font-size: 1.72rem; font-family: var(--font-serif); }
-.stat-card span,
 .home-stat span { color: var(--muted); }
-.home-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: 18px; align-items: stretch; }
-.home-recent-card { grid-column: 1 / -1; }
+.home-recent-card__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .home-recent-list {
   display: grid;
   grid-auto-flow: column;
@@ -698,11 +762,6 @@ body[data-theme="dark"] .detail-share-button:hover:not([data-feedback-state="suc
   gap: 10px;
 }
 
-#home-panel .info-card:first-child {
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--surface-strong) 95%, var(--section-sheen)), var(--surface));
-}
-
 #home-panel .hero {
   gap: 24px;
 }
@@ -719,22 +778,6 @@ body[data-theme="dark"] .detail-share-button:hover:not([data-feedback-state="suc
 #home-panel .hero__lede {
   max-width: none;
   font-size: 1rem;
-}
-
-#home-panel .info-card h3 {
-  font-size: clamp(1.35rem, 1.9vw, 1.75rem);
-  line-height: 1.02;
-  max-width: 14ch;
-}
-
-#home-panel .info-card p:not(.eyebrow) {
-  max-width: 46ch;
-  font-size: 0.98rem;
-  line-height: 1.58;
-}
-
-#home-panel .home-recent-card h3 {
-  max-width: none;
 }
 
 #settings-panel .section-heading {
@@ -3114,7 +3157,6 @@ body[data-theme="dark"] .site-footer__brand img {
 @media (max-width: 1080px) {
   .layout,
   .hero,
-  .home-grid,
   .settings-grid,
   .random-page-layout {
     grid-template-columns: 1fr;
@@ -3149,11 +3191,6 @@ body[data-theme="dark"] .site-footer__brand img {
   }
   .theme-toggle {
     justify-content: flex-end;
-  }
-
-  .hero__stats {
-    grid-template-columns: repeat(2, minmax(140px, 1fr));
-    width: 100%;
   }
 
   #settings-panel .section-heading h2 {
@@ -3462,7 +3499,8 @@ body[data-theme="dark"] .site-footer__brand img {
   .hero h2 {
     font-size: clamp(2.15rem, 10vw, 3.2rem);
   }
-  .hero__stats { grid-template-columns: 1fr; }
+  .home-rules-card .home-link-list { grid-template-columns: 1fr; }
+  .home-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .section-heading h2,
   .hero h2 { max-width: none; }
   .section-heading h2 {

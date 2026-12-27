@@ -45,6 +45,10 @@ The current dataset model includes collection metadata plus per-game fields such
 - Sort Browse and Archive by name, rating, rank, weight, duration, effective maximum players, or acquisition date. Ascending shows the lowest values first, and descending shows the highest first. Missing values stay at the end. Ties use localized name, game ID, and collection entry ID. The shared URL saves the criterion and direction.
 - Toggle gallery and list views
 - Hide resolved expansions from top-level browsing while surfacing them within the base game detail
+- Open Browse from Home with a shareable For two, Quick games, or Easy to teach filter. For two uses the catalog’s best player count. Each shortcut counts the same results as its Browse destination.
+- See separate Home totals for owned boxes, base games, expansions, and Browse results. A grouped expansion counts as a box and appears within its base game. An expansion without a resolved base game can also appear in Browse.
+- See up to six owned acquisitions with recorded dates on Home and open History scoped to the collection.
+- Open game guides directly from Home under Rules at hand. Each link shows the guide’s language. Add an entry for the base game to [the rules index](../data/rules-index.js) with the game ID, guide language, and a URL relative to `index.html`.
 - Use recommendation shortcuts such as quick, duo, teaching-friendly, and heavy
 - Open a detail dialog for each game
 - Draw one to five distinct games at random from the filtered Browse or Archive results, up to the number available. When enough eligible games are available outside the recent draws for the same filters and collection, the draw uses that pool. Vetoes apply even when the draw needs to reuse recent games. Expansions with unresolved dependencies stay visible for reference and are excluded from draws and replacements.
