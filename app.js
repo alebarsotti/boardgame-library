@@ -115,6 +115,19 @@ const translations = {
     removeFilter: "Quitar filtro",
     emptyTitle: "No hay coincidencias para esta combinación.",
     emptyBody: "Probá relajar algún filtro o dejar que la suerte elija desde otro conjunto.",
+    filterRecoveryBody: "Quitar un solo filtro no alcanza. Revisá los filtros para encontrar juegos.",
+    filterRecoveryEdit: "Editar filtros",
+    filterRecoveryLabels: {
+      search: "Quitar búsqueda",
+      duration: "Quitar duración",
+      weight: "Quitar peso",
+      physicalLanguage: "Quitar idioma",
+      bestPlayers: "Quitar mejor cantidad",
+      age: "Quitar edad",
+      recommendation: "Quitar recomendación",
+      category: "Quitar categoría",
+      mechanic: "Quitar mecánica"
+    },
     owned: "En colección",
     prevOwned: "Anteriormente poseído",
     currentCollection: "colección actual",
@@ -274,7 +287,6 @@ const translations = {
     wizardReviewTitle: "Revisemos la mesa",
     wizardEdit: "Editar respuestas",
     wizardReset: "Empezar de nuevo",
-    wizardNoCandidates: "No hay juegos que cumplan estas condiciones. Ajustá una respuesta para continuar.",
     wizardDrawCount: "{count} opciones",
     wizardDrawCountSingle: "1 opción",
     wizardVetoReplace: "Descartar y reemplazar",
@@ -418,6 +430,19 @@ const translations = {
     removeFilter: "Remove filter",
     emptyTitle: "No games match this combination.",
     emptyBody: "Try relaxing a filter or let chance choose from a broader set.",
+    filterRecoveryBody: "Removing one filter isn't enough. Edit the filters to find games.",
+    filterRecoveryEdit: "Edit filters",
+    filterRecoveryLabels: {
+      search: "Remove search",
+      duration: "Remove duration",
+      weight: "Remove weight",
+      physicalLanguage: "Remove language",
+      bestPlayers: "Remove best player count",
+      age: "Remove age",
+      recommendation: "Remove recommendation",
+      category: "Remove category",
+      mechanic: "Remove mechanic"
+    },
     owned: "Currently owned",
     prevOwned: "Previously owned",
     currentCollection: "current collection",
@@ -573,7 +598,6 @@ const translations = {
     wizardReviewTitle: "Review your table",
     wizardEdit: "Edit answers",
     wizardReset: "Start over",
-    wizardNoCandidates: "No games match these choices. Adjust an answer to continue.",
     wizardDrawCount: "{count} options",
     wizardDrawCountSingle: "1 option",
     wizardVetoReplace: "Discard and replace",
@@ -820,6 +844,7 @@ function cacheElements() {
   elements.resultsCount = document.querySelector("#results-count");
   elements.gamesGrid = document.querySelector("#games-grid");
   elements.emptyState = document.querySelector("#empty-state");
+  elements.emptyStateActions = document.querySelector("#empty-state-actions");
   elements.activeFilters = document.querySelector("#active-filters");
   elements.recommendationChips = document.querySelector("#recommendation-chips");
   elements.detailsDialog = document.querySelector("#details-dialog");
@@ -942,6 +967,8 @@ function bindEvents() {
     const removeButton = event.target.closest("[data-remove-filter]");
     if (removeButton) removeActiveFilter(removeButton.dataset.removeFilter, removeButton.dataset.removeFilterValue || "");
   });
+  elements.emptyState.addEventListener("click", handleFilterRecoveryClick);
+  elements.randomPageContent.addEventListener("click", handleFilterRecoveryClick);
   document.querySelector("#details-close").addEventListener("click", () => closeDetails());
   elements.detailsDialog?.addEventListener("close", () => {
     elements.detailsDialog.classList.remove("is-visible", "is-entering");
@@ -1616,6 +1643,55 @@ function removeActiveFilter(key, value) {
     return;
   }
   setFilter(key, "");
+}
+
+function getFilterRecoverySuggestions(countGames) {
+  const labels = translations[state.language].filterRecoveryLabels;
+  const suggestions = [];
+  for (const [key, label] of Object.entries(labels)) {
+    const value = state.filters[key];
+    if (!value?.length) continue;
+    const clearedValue = Array.isArray(value) ? [] : "";
+    const count = countGames(getMatchingGames({ ...state.filters, [key]: clearedValue }));
+    if (count > 0) suggestions.push({ key, label, count });
+  }
+  return suggestions.sort((left, right) =>
+    Number(left.key === "duration") - Number(right.key === "duration") || right.count - left.count
+  ).slice(0, 2);
+}
+
+function renderFilterRecovery(countGames) {
+  const copy = translations[state.language];
+  const suggestions = getFilterRecoverySuggestions(countGames);
+  if (!suggestions.length) {
+    return `
+      <p>${escapeHtml(copy.filterRecoveryBody)}</p>
+      <div class="filter-recovery__actions">
+        <button class="button button--ghost" type="button" data-edit-empty-filters>${escapeHtml(copy.filterRecoveryEdit)}</button>
+      </div>
+    `;
+  }
+  return `<div class="filter-recovery__actions">${suggestions.map(({ key, label, count }) => {
+    const options = formatTemplate(count === 1 ? copy.wizardDrawCountSingle : copy.wizardDrawCount, { count });
+    return `<button class="button button--ghost" type="button" data-relax-filter="${key}">${escapeHtml(`${label} · ${options}`)}</button>`;
+  }).join("")}</div>`;
+}
+
+function handleFilterRecoveryClick(event) {
+  const inRandom = state.activePage === "random";
+  const suggestion = event.target.closest("[data-relax-filter]");
+  if (suggestion) {
+    const key = suggestion.dataset.relaxFilter;
+    setFilter(key, Array.isArray(state.filters[key]) ? [] : "", { replace: false });
+    if (inRandom) focusRandomStage();
+    else elements.resultsCount.focus();
+    return;
+  }
+  if (event.target.closest("[data-edit-empty-filters]")) {
+    if (inRandom) setActivePage(state.lastWorkspacePage);
+    if (mobileLayout.matches) openFiltersDialog();
+    else elements.searchInput.focus();
+  }
 }
 
 function applyTranslations() {
@@ -2361,14 +2437,18 @@ function renderPanelVisibility() {
   elements.settingsPanel.classList.toggle("hidden", state.activePage !== "settings");
 }
 
-function getEffectiveSection() {
-  return state.filters.section === "archive" ? "archive" : "owned";
+function getEffectiveSection(filters = state.filters) {
+  return filters.section === "archive" ? "archive" : "owned";
 }
 
 function getFilteredGames() {
-  const section = getEffectiveSection();
-  const searchKey = normalizeForSearch(state.filters.search);
-  const playerCount = Number(state.filters.players);
+  return getMatchingGames(state.filters).sort(sortGames);
+}
+
+function getMatchingGames(filters) {
+  const section = getEffectiveSection(filters);
+  const searchKey = normalizeForSearch(filters.search);
+  const playerCount = Number(filters.players);
   return state.data.games
     .filter((game) => {
       if (shouldHideFromBrowse(game)) return false;
@@ -2376,21 +2456,21 @@ function getFilteredGames() {
       if (section === "archive" && !game.prevOwned) return false;
       if (searchKey && !game.searchText.includes(searchKey)) return false;
       if (playerCount && !supportsPlayerCount(game, playerCount)) return false;
-      if (Array.isArray(state.filters.duration) && state.filters.duration.length && !state.filters.duration.includes(game.timeBand)) return false;
-      if (Array.isArray(state.filters.weight) && state.filters.weight.length && !state.filters.weight.includes(game.weightBand)) return false;
-      if (state.filters.physicalLanguage) {
-        if (state.filters.physicalLanguage === "unknown") {
+      if (Array.isArray(filters.duration) && filters.duration.length && !filters.duration.includes(game.timeBand)) return false;
+      if (Array.isArray(filters.weight) && filters.weight.length && !filters.weight.includes(game.weightBand)) return false;
+      if (filters.physicalLanguage) {
+        if (filters.physicalLanguage === "unknown") {
           if (Array.isArray(game.physicalLanguages) && game.physicalLanguages.length) return false;
-        } else if (!Array.isArray(game.physicalLanguages) || !game.physicalLanguages.includes(state.filters.physicalLanguage)) {
+        } else if (!Array.isArray(game.physicalLanguages) || !game.physicalLanguages.includes(filters.physicalLanguage)) {
           return false;
         }
       }
-      if (state.filters.bestPlayers) {
-        const requested = Number(state.filters.bestPlayers);
+      if (filters.bestPlayers) {
+        const requested = Number(filters.bestPlayers);
         const bestValues = Array.isArray(game.bestPlayers) ? game.bestPlayers : [];
         if (!bestValues.some((value) => (requested === 5 ? value >= 5 : value === requested))) return false;
       }
-      if (state.filters.age) {
+      if (filters.age) {
         const age = game.age ?? 0;
         const accepted = {
           kids: age > 0 && age <= 8,
@@ -2398,14 +2478,13 @@ function getFilteredGames() {
           teen: age >= 13 && age <= 15,
           adult: age >= 16
         };
-        if (!accepted[state.filters.age]) return false;
+        if (!accepted[filters.age]) return false;
       }
-      if (state.filters.recommendation && !matchesRecommendation(game, state.filters.recommendation)) return false;
-      if (state.filters.category && !(game.categories || []).includes(state.filters.category)) return false;
-      if (state.filters.mechanic && !(game.mechanics || []).includes(state.filters.mechanic)) return false;
+      if (filters.recommendation && !matchesRecommendation(game, filters.recommendation)) return false;
+      if (filters.category && !(game.categories || []).includes(filters.category)) return false;
+      if (filters.mechanic && !(game.mechanics || []).includes(filters.mechanic)) return false;
       return true;
-    })
-    .sort(sortGames);
+    });
 }
 
 function sortGames(left, right) {
@@ -3559,8 +3638,15 @@ function renderActiveFilters() {
 
 function renderGames() {
   elements.gamesGrid.innerHTML = "";
-  elements.emptyState.classList.toggle("hidden", state.filteredGames.length > 0);
-  if (!state.filteredGames.length) return;
+  const isEmpty = !state.filteredGames.length;
+  elements.emptyState.classList.toggle("hidden", !isEmpty);
+  if (isEmpty) {
+    elements.emptyStateActions.innerHTML = state.activePage === "browse"
+      ? renderFilterRecovery((games) => games.length)
+      : `<p>${escapeHtml(translations[state.language].emptyBody)}</p>`;
+    return;
+  }
+  elements.emptyStateActions.replaceChildren();
 
   const fragment = document.createDocumentFragment();
   const isListView = state.filters.view === "list";
@@ -4019,9 +4105,9 @@ function focusRandomHeading(heading) {
   heading?.scrollIntoView({ block: "nearest", behavior: "instant" });
 }
 
-function getAvailableRandomCandidates(excludedIds = []) {
+function getAvailableRandomCandidates({ games = state.filteredGames, excludedIds = [] } = {}) {
   const unavailableIds = new Set([...state.randomVetoedIds, ...excludedIds]);
-  return state.filteredGames.filter((game) => {
+  return games.filter((game) => {
     if (isExpansionGame(game) || unavailableIds.has(game.id)) return false;
     unavailableIds.add(game.id);
     return true;
@@ -4030,7 +4116,7 @@ function getAvailableRandomCandidates(excludedIds = []) {
 
 function getRandomReplacementCandidates(index) {
   const occupiedIds = state.randomSelection.flatMap((game, slot) => game && slot !== index ? [game.id] : []);
-  return getAvailableRandomCandidates(occupiedIds);
+  return getAvailableRandomCandidates({ excludedIds: occupiedIds });
 }
 
 function getWizardChoices(step) {
@@ -4128,7 +4214,9 @@ function renderRandomWizard(candidateCount) {
         : `<div class="random-wizard__options ${step === 0 ? "random-wizard__options--players" : ""}">${answerMarkup}</div>`}
       ${step === 0 ? renderCustomPlayerCount("wizard-player-count") : ""}
       <p class="random-wizard__count" role="status">${escapeHtml(countLabel)}</p>
-      ${step === 4 && !candidateCount ? `<p class="random-wizard__warning">${escapeHtml(copy.wizardNoCandidates)}</p>` : ""}
+      ${state.activePage === "random" && step === 4 && !candidateCount
+        ? `<div class="random-wizard__warning">${renderFilterRecovery((games) => getAvailableRandomCandidates({ games }).length)}</div>`
+        : ""}
       <div class="random-actions random-wizard__actions">
         ${step < 4 ? `<button class="button button--primary" type="button" data-wizard-next>${escapeHtml(step === 3 ? copy.wizardReviewAction : copy.wizardNext)}</button>`
           : `<button class="button button--primary" type="button" data-wizard-draw ${candidateCount ? "" : "disabled"}>${renderIconLabel(copy.randomAction, "random")}</button>`}

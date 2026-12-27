@@ -180,6 +180,7 @@ What this currently verifies:
 - a basic mobile pass keeps the theme control visible in Settings
 - sort direction, missing values, and reload behavior in Browse and Archive
 - random sampling without duplicates, including recent draws, vetoes, and replacements
+- filter recovery in empty Browse and Random views, including candidate counts, vetoes, and browser Back
 
 The test runner opens `index.html` directly via `file://`.
 

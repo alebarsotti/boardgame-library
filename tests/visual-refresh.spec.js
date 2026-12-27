@@ -1155,6 +1155,143 @@ test("guided random draw blocks an empty pool and keeps review editable", async 
   await expect(page.locator("#random-page-content")).toContainText("¿Cuántas personas juegan?");
 });
 
+test("Browse suggests two individual filter removals, keeping duration first", async ({ page }) => {
+  const quickGames = Array.from({ length: 28 }, (_, index) => ({
+    id: index + 1, name: `Quick game ${index + 1}`, timeBand: "quick", weightBand: "light"
+  }));
+  const longerGames = Array.from({ length: 31 }, (_, index) => ({
+    id: index + 101, name: `Long game ${index + 1}`, timeBand: "standard", weightBand: "heavy"
+  }));
+  await useCatalogFixture(page, [
+    ...quickGames,
+    ...longerGames,
+    { id: 201, name: "Small table", timeBand: "quick", weightBand: "heavy", maxPlayers: 4 },
+    { id: 202, name: "Archived game", timeBand: "quick", weightBand: "heavy", own: false, prevOwned: true }
+  ].map((game) => ({ own: true, minPlayers: 2, maxPlayers: 5, ...game })));
+
+  const browseUrl = (filters) => `${appUrl}#/browse?${filters}&sort=rating&dir=desc&view=list`;
+  await page.goto(browseUrl("players=5&duration=quick"));
+  const results = page.locator("#results-count");
+  const suggestions = page.locator("#empty-state [data-relax-filter]");
+  await expect(results).toHaveText("28 resultados");
+  await expect(suggestions).toHaveCount(0);
+  const previousHistoryLength = await page.evaluate(() => history.length);
+
+  await page.locator('[data-filter-key="weight"][data-filter-value="heavy"]').click();
+  const emptyUrl = browseUrl("players=5&duration=quick&weight=heavy");
+  await expect(page).toHaveURL(emptyUrl);
+  await expect(results).toHaveText("0 resultados");
+  await expect(suggestions).toHaveText(["Quitar peso · 28 opciones", "Quitar duración · 31 opciones"]);
+  expect(await page.evaluate(() => history.length)).toBe(previousHistoryLength + 1);
+
+  const weight = suggestions.first();
+  await weight.focus();
+  await weight.press("Enter");
+  await expect(page).toHaveURL(browseUrl("players=5&duration=quick"));
+  await expect(results).toHaveText("28 resultados");
+  await expect(results).toBeFocused();
+  await expect(suggestions).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(emptyUrl);
+  await expect(suggestions).toHaveCount(2);
+
+  await suggestions.last().click();
+  await expect(page).toHaveURL(browseUrl("players=5&weight=heavy"));
+  await expect(results).toHaveText("31 resultados");
+  await page.reload();
+  await expect(results).toHaveText("31 resultados");
+  await expect(suggestions).toHaveCount(0);
+
+  await page.goto(browseUrl("search=missing&players=5&duration=quick"));
+  await expect(suggestions).toHaveText(["Quitar búsqueda · 28 opciones"]);
+  await suggestions.first().click();
+  await expect(results).toHaveText("28 resultados");
+  await expect(page).toHaveURL(browseUrl("players=5&duration=quick"));
+  await page.goBack();
+  await expect(page).toHaveURL(browseUrl("search=missing&players=5&duration=quick"));
+  await expect(results).toHaveText("0 resultados");
+
+  await page.goto(browseUrl("players=8&duration=quick&weight=heavy"));
+  await expect(suggestions).toHaveCount(0);
+  await expect(page.locator("#empty-state")).toContainText("Quitar un solo filtro no alcanza.");
+  await page.getByRole("button", { name: "Editar filtros", exact: true }).click();
+  await expect(page.locator("#search-input")).toBeFocused();
+  await expect(page).toHaveURL(browseUrl("players=8&duration=quick&weight=heavy"));
+});
+
+test.describe("empty Random review on mobile", () => {
+  test.use(mobileDevice);
+
+  test("suggestions preserve the archive, vetoes, draw size and player count", async ({ page }) => {
+    await useCatalogFixture(page, [
+      { id: 1, collId: 11, name: "Tempo", timeBand: "quick", weightBand: "light" },
+      { id: 1, collId: 12, name: "Tempo", timeBand: "quick", weightBand: "light" },
+      { id: 2, name: "Tempo vetoed", timeBand: "standard", weightBand: "light" },
+      { id: 3, name: "Tempo expansion", timeBand: "quick", weightBand: "light", bggItemType: "boardgameexpansion" },
+      { id: 4, name: "Tempo long vetoed", timeBand: "epic", weightBand: "heavy" },
+      { id: 5, name: "Tempo owned", timeBand: "quick", weightBand: "light", own: true, prevOwned: false },
+      { id: 6, name: "Tempo small table", timeBand: "quick", weightBand: "light", maxPlayers: 4 },
+      { id: 7, name: "Another game vetoed", timeBand: "quick", weightBand: "heavy" }
+    ].map((game) => ({ prevOwned: true, minPlayers: 2, maxPlayers: 5, ...game })), { language: "en", theme: "dark" });
+    const randomUrl = `${appUrl}#/random?scope=archive&search=tempo&players=5&duration=quick%2Cstandard`;
+    const reviewUrl = `${randomUrl}&weight=medium-light%2Cheavy&draw=2&step=4`;
+    await page.goto(reviewUrl);
+    const draw = page.locator("[data-wizard-draw]");
+    const suggestions = page.locator("#random-page-content [data-relax-filter]");
+    await expect(draw).toBeDisabled();
+    await expect(suggestions).toHaveText(["Remove weight · 2 options", "Remove search · 1 option"]);
+
+    const session = () => ({
+      filters: state.filters,
+      vetoes: state.randomVetoedIds,
+      history: state.randomHistory,
+      url: location.href,
+      backStackLength: history.length
+    });
+    await page.evaluate(() => {
+      // Seed applicable session vetoes while the wizard is on its review step.
+      state.randomVetoedIds = [2, 4, 7];
+      state.randomHistory = [{ id: "earlier", gameId: 2, scope: "archive", filtersSnapshot: {}, contextSignature: "earlier" }];
+    });
+    const before = await page.evaluate(session);
+    await page.evaluate(() => render());
+    await expect(suggestions).toHaveText(["Remove weight · 1 option"]);
+    expect(await page.evaluate(session)).toEqual(before);
+    await expect(draw).toBeDisabled();
+
+    await suggestions.first().tap();
+    await expect(page).toHaveURL(`${randomUrl}&draw=2&step=4`);
+    await expect(randomCandidateCount(page)).toHaveText("1");
+    await expect(page.locator(".random-wizard__count")).toHaveText("1 possible game");
+    await expect(page.getByRole("heading", { name: "Review your table" })).toBeFocused();
+    await expect(draw).toBeEnabled();
+    await expect(suggestions).toHaveCount(0);
+    const after = await page.evaluate(session);
+    expect(after.filters).toEqual({ ...before.filters, weight: [] });
+    expect(after.vetoes).toEqual(before.vetoes);
+    expect(after.history).toEqual(before.history);
+    expect(after.backStackLength).toBe(before.backStackLength + 1);
+    await page.goBack();
+    await expect(page).toHaveURL(reviewUrl);
+    await expect(draw).toBeDisabled();
+    await expect(suggestions).toHaveText(["Remove weight · 1 option"]);
+
+    const noCandidatesUrl = `${appUrl}#/random?scope=archive&players=8&duration=quick&weight=heavy&step=4`;
+    await page.goto(noCandidatesUrl);
+    await expect(draw).toBeDisabled();
+    await expect(suggestions).toHaveCount(0);
+    await expect(page.locator(".random-wizard__warning")).toContainText("Removing one filter isn't enough.");
+    await page.getByRole("button", { name: "Edit filters", exact: true }).tap();
+    await expect(page).toHaveURL(`${appUrl}#/archive?players=8&duration=quick&weight=heavy&sort=name&dir=asc&view=grid`);
+    await expect(page.locator("#filters-dialog")).toBeVisible();
+    await expect(page.locator("#close-filters")).toBeFocused();
+    await page.locator("#close-filters").tap();
+    await page.goBack();
+    await expect(page).toHaveURL(noCandidatesUrl);
+    await expect(draw).toBeDisabled();
+  });
+});
+
 for (const { section, language, theme, mobile } of [
   { section: "browse", language: "es", theme: "light", mobile: false },
   { section: "archive", language: "en", theme: "dark", mobile: true }
