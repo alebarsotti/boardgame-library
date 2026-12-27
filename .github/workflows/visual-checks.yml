@@ -104,6 +104,9 @@ jobs:
               - \`browse-dark.png\`
               - \`archive-dark.png\`
               - \`settings-mobile-dark.png\`
+              - \`random-first-step-mobile-{light,dark}.png\`
+              - \`random-result-mobile-{light,dark}.png\`
+              - \`browse-filters-mobile-{light,dark}.png\`
 
             Download the artifact from the workflow run and attach only the most representative images to the PR body if the visual change is worth highlighting.
             `;

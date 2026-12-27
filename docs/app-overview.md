@@ -48,6 +48,8 @@ The current dataset model includes collection metadata plus per-game fields such
 - Use recommendation shortcuts such as quick, duo, teaching-friendly, and heavy
 - Open a detail dialog for each game
 - Draw from the filtered Browse or Archive results and set the number of games per draw separately from the player count. Archive draws use previously owned games. Expansions with unresolved dependencies stay visible for reference and are excluded from draws and replacements.
+- On mobile, Random opens with a compact menu and puts the current question first. Review or edit the answers before drawing. Focus moves to the first result, and recent draws can be expanded below the results. Discard and replace a single game while keeping the other results, or remove a veto to make that game eligible again.
+- On mobile, Browse and Archive filters open in a dialog with a live result count. Changes apply as you make them. Use **See N games**, **Close**, or **Escape** to return to the results with focus on **Filters**.
 - Switch UI language between Spanish and English
 - Save UI preferences in the browser
 

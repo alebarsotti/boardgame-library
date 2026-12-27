@@ -41,6 +41,7 @@ const ROUTE_RANDOM_PARAM_MAP = {
 const ROUTE_RANDOM_FILTER_KEYS = ["search", "players", "duration", "weight", "physicalLanguage", "bestPlayers", "age", "recommendation", "category", "mechanic"];
 
 const PAGE_KEYS = ["home", "browse", "archive", "random", "history", "settings"];
+const mobileLayout = window.matchMedia("(max-width: 760px)");
 let masonryLayoutFrame = 0;
 let gameCardResizeObserver = null;
 let bodyScrollLockY = 0;
@@ -103,6 +104,8 @@ const translations = {
     recommendEyebrow: "Atajos curados",
     recommendTitle: "Recomendaciones",
     openFilters: "Filtros",
+    showFilterResults: "Ver {count} juegos",
+    showFilterResult: "Ver 1 juego",
     close: "Cerrar",
     anyCompact: "Cualq.",
     resultsEyebrow: "Resultados filtrados",
@@ -149,7 +152,6 @@ const translations = {
     randomSummaryTitle: "Contexto actual",
     randomSummaryCandidates: "Opciones posibles",
     randomSummaryWorkspace: "Tomado desde",
-    randomSummaryCount: "Juegos por sorteo",
     randomArchiveScopeNote: "El sorteo usa juegos que estuvieron en la colección. Consultá Explorar para ver la colección actual.",
     randomSummaryStale: "Los filtros cambiaron desde el último resultado. Hacé un nuevo sorteo para mantener el contexto alineado.",
     viewGridLabel: "Galería",
@@ -240,7 +242,9 @@ const translations = {
     randomPageStaleTitle: "El último resultado ya no coincide con este contexto",
     randomPageStaleBody: "Los filtros activos cambiaron desde el sorteo anterior. Lanzá uno nuevo para ver una opción válida para la situación actual.",
     randomPageScope: "Tomando filtros desde",
-    randomPageOpenWorkspace: "Volver al espacio anterior",
+    randomPageOpenWorkspace: "Volver a {workspace}",
+    randomEditFilters: "Editar filtros",
+    randomMenu: "Menú",
     randomPageScopeFallback: "Todavía no elegiste un espacio con filtros activos.",
     randomPageHistoryCurrent: "Resultado actual",
     randomPageHistoryOpenDetails: "Ver detalle",
@@ -248,10 +252,7 @@ const translations = {
     randomPageResultsTitleSingle: "Título sorteado",
     randomPageResultsTitleMulti: "Títulos sorteados",
     randomScoreLabel: "Puntaje",
-    randomHistoryEyebrow: "Historial de sesión",
     randomHistoryTitle: "Resultados recientes",
-    randomHistoryBody: "Sirve para comparar opciones sin guardar nada de forma permanente.",
-    randomHistoryEmpty: "Los resultados de esta sesión aparecerán acá.",
     wizardProgress: "Paso {step} de 4",
     wizardPlayers: "¿Cuántas personas juegan?",
     wizardTime: "¿Cuánto tiempo tienen?",
@@ -266,16 +267,17 @@ const translations = {
     wizardMedium: "Media",
     wizardHeavy: "Alta",
     wizardCandidateCount: "{count} juegos posibles",
+    wizardSingleCandidate: "1 juego posible",
     wizardBack: "Anterior",
     wizardNext: "Continuar",
     wizardReviewAction: "Revisar selección",
     wizardReviewTitle: "Revisemos la mesa",
-    wizardReviewBody: "Estas son las condiciones del sorteo. Podés ajustarlas antes de revelar los juegos.",
     wizardEdit: "Editar respuestas",
     wizardReset: "Empezar de nuevo",
     wizardNoCandidates: "No hay juegos que cumplan estas condiciones. Ajustá una respuesta para continuar.",
     wizardDrawCount: "{count} opciones",
-    wizardVetoReplace: "Vetar y reemplazar",
+    wizardDrawCountSingle: "1 opción",
+    wizardVetoReplace: "Descartar y reemplazar",
     wizardVetoed: "Vetados en esta decisión",
     wizardUndoVeto: "Quitar veto",
     wizardEmptySlot: "No quedan alternativas para este lugar.",
@@ -405,6 +407,8 @@ const translations = {
     recommendEyebrow: "Curated shortcuts",
     recommendTitle: "Recommendations",
     openFilters: "Filters",
+    showFilterResults: "See {count} games",
+    showFilterResult: "See 1 game",
     close: "Close",
     anyCompact: "Any",
     resultsEyebrow: "Filtered results",
@@ -451,7 +455,6 @@ const translations = {
     randomSummaryTitle: "Current scope",
     randomSummaryCandidates: "Eligible candidates",
     randomSummaryWorkspace: "Source workspace",
-    randomSummaryCount: "Games per draw",
     randomArchiveScopeNote: "This draw uses previously owned games. Open Browse to see the current collection.",
     randomSummaryStale: "Filters changed since the last result. Draw again to keep the decision aligned with the current scope.",
     viewGridLabel: "Gallery",
@@ -542,14 +545,13 @@ const translations = {
     randomPageStaleTitle: "The previous result no longer matches this scope",
     randomPageStaleBody: "Active filters changed after the last draw. Start a new one to get a valid option for the current situation.",
     randomPageScope: "Using filters from",
-    randomPageOpenWorkspace: "Back to previous view",
+    randomPageOpenWorkspace: "Back to {workspace}",
+    randomEditFilters: "Edit filters",
+    randomMenu: "Menu",
     randomPageScopeFallback: "You have not used a filter workspace yet.",
     randomPageHistoryCurrent: "Current result",
     randomPageHistoryOpenDetails: "Open details",
-    randomHistoryEyebrow: "Session memory",
     randomHistoryTitle: "Recent draws",
-    randomHistoryBody: "Useful for comparing options without saving anything permanently.",
-    randomHistoryEmpty: "Draws from this session will appear here.",
     wizardProgress: "Step {step} of 4",
     wizardPlayers: "How many people are playing?",
     wizardTime: "How much time do you have?",
@@ -564,16 +566,17 @@ const translations = {
     wizardMedium: "Medium",
     wizardHeavy: "Heavy",
     wizardCandidateCount: "{count} possible games",
+    wizardSingleCandidate: "1 possible game",
     wizardBack: "Back",
     wizardNext: "Continue",
     wizardReviewAction: "Review choices",
     wizardReviewTitle: "Review your table",
-    wizardReviewBody: "These are the draw conditions. You can adjust them before revealing games.",
     wizardEdit: "Edit answers",
     wizardReset: "Start over",
     wizardNoCandidates: "No games match these choices. Adjust an answer to continue.",
     wizardDrawCount: "{count} options",
-    wizardVetoReplace: "Veto and replace",
+    wizardDrawCountSingle: "1 option",
+    wizardVetoReplace: "Discard and replace",
     wizardVetoed: "Vetoed in this decision",
     wizardUndoVeto: "Remove veto",
     wizardEmptySlot: "No alternatives remain for this spot.",
@@ -685,6 +688,8 @@ const icons = {
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M6 6 18 18M18 6 6 18"/></svg>',
   filter:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16"/><path d="M7 12h10"/><path d="M10 17h4"/></svg>',
+  menu:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>',
   back:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m14.5 6.5-5 5 5 5"/><path d="M19.5 11.5h-10"/></svg>',
   external:
@@ -797,6 +802,7 @@ async function init() {
 
 function cacheElements() {
   elements.topbarShell = document.querySelector(".topbar-shell");
+  elements.randomMenuToggle = document.querySelector("#random-menu-toggle");
   elements.pageNav = document.querySelector("#page-nav");
   elements.heroStats = document.querySelector("#hero-stats");
   elements.homeRecentList = document.querySelector("#home-recent-list");
@@ -821,8 +827,19 @@ function cacheElements() {
   elements.randomPageSummary = document.querySelector("#random-page-summary");
   elements.randomPageContent = document.querySelector("#random-page-content");
   elements.randomPageHistory = document.querySelector("#random-page-history");
+  elements.randomHistoryCard = document.querySelector("#random-history-card");
+  elements.randomHistoryCount = document.querySelector("#random-history-count");
+  elements.randomScopeCard = document.querySelector("#random-scope-card");
+  elements.randomMobileSource = document.querySelector("#random-mobile-source");
+  elements.randomBrowseAction = document.querySelector("#random-browse-action");
+  elements.randomEditFilters = document.querySelector("#random-edit-filters");
   elements.historyPageContent = document.querySelector("#history-page-content");
   elements.filtersPanel = document.querySelector("#filters-panel");
+  elements.filtersDialog = document.querySelector("#filters-dialog");
+  elements.openFilters = document.querySelector("#open-filters");
+  elements.closeFilters = document.querySelector("#close-filters");
+  elements.showFilterResults = document.querySelector("#show-filter-results");
+  elements.filterResultsStatus = document.querySelector("#filter-results-status");
   elements.cardTemplate = document.querySelector("#game-card-template");
   elements.themeSegmentHeader = document.querySelector("#theme-segment-header");
   elements.themeSegmentSettings = document.querySelector("#theme-segment-settings");
@@ -870,12 +887,7 @@ function unlockBodyScroll() {
   if (!document.body.classList.contains("modal-open")) return;
   document.body.classList.remove("modal-open");
   document.body.style.top = "";
-  const previousScrollBehavior = document.documentElement.style.scrollBehavior;
-  document.documentElement.style.scrollBehavior = "auto";
-  window.scrollTo(0, bodyScrollLockY);
-  window.requestAnimationFrame(() => {
-    document.documentElement.style.scrollBehavior = previousScrollBehavior;
-  });
+  window.scrollTo({ top: bodyScrollLockY, behavior: "instant" });
 }
 
 function animateDetailsDialogIn() {
@@ -940,22 +952,83 @@ function bindEvents() {
       writeRouteFromState();
     }
   });
-  document.querySelector("#open-filters").addEventListener("click", () => {
-    elements.filtersPanel.classList.add("is-open");
-    renderFilterControls();
+  elements.openFilters.addEventListener("click", openFiltersDialog);
+  elements.closeFilters.addEventListener("click", closeFiltersDialog);
+  elements.showFilterResults.addEventListener("click", closeFiltersDialog);
+  elements.filtersDialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    closeFiltersDialog();
   });
-  document.querySelector("#close-filters").addEventListener("click", () => elements.filtersPanel.classList.remove("is-open"));
+  elements.filtersDialog.addEventListener("keydown", keepFilterFocusInside);
+  elements.randomMenuToggle.addEventListener("click", () => {
+    setRandomMenuOpen(elements.randomMenuToggle.getAttribute("aria-expanded") === "false");
+  });
+  elements.topbarShell.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && mobileLayout.matches && elements.randomMenuToggle.getAttribute("aria-expanded") === "true") {
+      setRandomMenuOpen(false);
+      elements.randomMenuToggle.focus();
+    }
+  });
+  elements.randomScopeCard.open = !mobileLayout.matches;
+  mobileLayout.addEventListener("change", () => {
+    closeFiltersDialog();
+    setRandomMenuOpen(false);
+    elements.randomScopeCard.open = !mobileLayout.matches;
+  });
   document.querySelector("#home-browse-action").addEventListener("click", () => setActivePage("browse"));
   document.querySelector("#home-random-action").addEventListener("click", () => setActivePage("random"));
   document.querySelector("#toolbar-random").addEventListener("click", () => setActivePage("random"));
-  document.querySelector("#random-browse-action").addEventListener("click", () => setActivePage(state.lastWorkspacePage));
-  document.querySelector("#random-page-trigger").addEventListener("click", drawRandomFromCurrentScope);
+  elements.randomBrowseAction.addEventListener("click", () => setActivePage(state.lastWorkspacePage));
+  elements.randomEditFilters.addEventListener("click", () => editRandomWizardStep(0));
   window.addEventListener("hashchange", handleHashChange);
   window.addEventListener("resize", () => {
     syncStickyOffsets();
     renderFilterControls();
     scheduleMasonryLayout();
   });
+}
+
+function openFiltersDialog() {
+  if (!mobileLayout.matches || elements.filtersDialog.open) return;
+  elements.filtersDialog.append(elements.filtersPanel);
+  lockBodyScroll();
+  elements.openFilters.setAttribute("aria-expanded", "true");
+  elements.filtersDialog.showModal();
+  elements.filtersPanel.querySelector(".filters__options").scrollTop = 0;
+  elements.closeFilters.focus({ preventScroll: true });
+}
+
+function closeFiltersDialog() {
+  if (!elements.filtersDialog.open) return;
+  elements.filtersDialog.close();
+  elements.workspacePanel.querySelector(".layout").prepend(elements.filtersPanel);
+  elements.openFilters.setAttribute("aria-expanded", "false");
+  elements.filterResultsStatus.textContent = "";
+  unlockBodyScroll();
+  elements.openFilters.focus({ preventScroll: true });
+}
+
+function keepFilterFocusInside(event) {
+  if (event.key === "Escape" && event.target === elements.searchInput) {
+    // Search inputs can consume Escape to clear their value.
+    event.preventDefault();
+    closeFiltersDialog();
+    return;
+  }
+  if (event.key !== "Tab") return;
+  const focusable = [...elements.filtersDialog.querySelectorAll("button:not(:disabled), input:not(:disabled), select:not(:disabled), summary")]
+    .filter((control) => control.getClientRects().length && !control.matches("details:not([open]) form *"));
+  const first = focusable[0];
+  const last = focusable.at(-1);
+  if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  }
+}
+
+function setRandomMenuOpen(open) {
+  elements.randomMenuToggle.setAttribute("aria-expanded", String(open));
+  syncStickyOffsets();
 }
 
 function ensureValidActivePage() {
@@ -1268,6 +1341,8 @@ function applyRouteToState(route, options = {}) {
   const { updatePreferences = false } = options;
   const normalizedRoute = normalizeRoute(route);
   const nextPage = normalizedRoute.page;
+  if (nextPage !== state.activePage || normalizedRoute.params.has(ROUTE_DETAIL_PARAM)) closeFiltersDialog();
+  if (nextPage !== state.activePage) setRandomMenuOpen(false);
 
   state.activePage = nextPage;
   if (nextPage === "browse" || nextPage === "archive") {
@@ -1342,8 +1417,14 @@ function handleHashChange() {
     lastSerializedRoute = "";
     return;
   }
-  const routeApplied = syncStateFromCurrentRoute();
-  if (routeApplied) render();
+  const previousPage = state.activePage;
+  const previousStep = state.randomWizardStep;
+  if (!syncStateFromCurrentRoute()) return;
+  render();
+  if (state.activePage === "random" && !state.activeDetailGameId
+    && (previousPage !== "random" || previousStep !== state.randomWizardStep)) {
+    focusRandomStage();
+  }
 }
 
 function getShareableDetailUrl(gameId = state.activeDetailGameId) {
@@ -1484,6 +1565,9 @@ function setActivePage(page, options = {}) {
     updatePreferences = true
   } = options;
   if (!PAGE_KEYS.includes(page)) return;
+  const enteringRandom = page === "random" && state.activePage !== "random";
+  closeFiltersDialog();
+  setRandomMenuOpen(false);
   state.activePage = page;
   if (page === "browse" || page === "archive") {
     state.lastWorkspacePage = page;
@@ -1493,8 +1577,9 @@ function setActivePage(page, options = {}) {
     state.preferences.activePage = page;
     savePreferences();
   }
-  elements.filtersPanel.classList.remove("is-open");
   if (renderNow) render();
+  if (renderNow && enteringRandom) focusRandomStage();
+  if (renderNow && !enteringRandom && page === "random" && mobileLayout.matches) elements.randomMenuToggle.focus();
   if (syncRoute) writeRouteFromState({ replace });
 }
 
@@ -1718,8 +1803,7 @@ function renderStaticIconLabels() {
     ["#open-filters", copy.openFilters, "filter"],
     ["#close-filters", copy.close, "close"],
     ["#toolbar-random", copy.openRandomAction, "random"],
-    ["#random-browse-action", copy.randomPageOpenWorkspace, "back"],
-    ["#random-page-trigger", copy.randomAction, "random"]
+    ["#random-menu-toggle", copy.randomMenu, "menu"]
   ];
   actionButtons.forEach(([selector, label, icon]) => {
     const element = document.querySelector(selector);
@@ -1752,8 +1836,8 @@ function renderCustomPlayerCount(id) {
   const value = Number(state.filters.players) > PLAYER_COUNT_PRESETS ? state.filters.players : "";
   const summary = value ? `${copy.otherPlayerCount} · ${value}` : copy.otherPlayerCount;
   return `
-    <details class="custom-players" data-custom-players>
-      <summary>${escapeHtml(summary)}</summary>
+    <details class="custom-players" data-custom-players data-custom-player-value="${escapeAttribute(value)}">
+      <summary>${escapeHtml(summary)}${value && id === "wizard-player-count" ? iconMarkup("check", "random-wizard__mark") : ""}</summary>
       <form class="custom-players__form" data-custom-players-form>
         <label for="${id}">${escapeHtml(copy.customPlayerCountLabel)}</label>
         <div class="custom-players__controls">
@@ -1855,6 +1939,9 @@ function getFilterControlDefinitions() {
 }
 
 function renderFilterControls() {
+  const focusedControl = document.activeElement;
+  const focusedFilter = elements.filtersDialog.open && elements.filtersPanel.contains(focusedControl)
+    ? focusedControl.dataset : null;
   const definitions = getFilterControlDefinitions();
   Object.entries(CONTROL_CONTAINER_MAP).forEach(([key, elementKey]) => {
     const container = elements[elementKey];
@@ -1911,6 +1998,11 @@ function renderFilterControls() {
       })
       .join("");
   });
+  if (focusedFilter?.filterKey && !focusedControl.isConnected) {
+    elements.filtersPanel.querySelector(
+      `[data-filter-key="${CSS.escape(focusedFilter.filterKey)}"][data-filter-value="${CSS.escape(focusedFilter.filterValue)}"]`
+    )?.focus({ preventScroll: true });
+  }
 }
 
 function renderChoiceToggle(container, key, options, baseClass = "filter-control") {
@@ -2476,22 +2568,11 @@ function setHistoryChartMode(mode, options = {}) {
   if (syncRoute) writeRouteFromState({ replace });
 }
 
-function setRandomDrawCount(value, options = {}) {
-  const {
-    syncRoute = true,
-    replace = false,
-    renderNow = true
-  } = options;
-  const normalized = getRandomRouteDrawCount(value);
-  state.randomDrawCount = normalized;
-  if (renderNow) render();
-  if (syncRoute) writeRouteFromState({ replace });
-}
-
 function setRandomWizardStep(step) {
   state.randomWizardStep = getRandomRouteStep(step);
   render();
   writeRouteFromState();
+  focusRandomStage();
 }
 
 function resetRandomWizard() {
@@ -2499,6 +2580,7 @@ function resetRandomWizard() {
   state.randomVetoedIds = [];
   clearCurrentRandomSelection();
   resetFilters();
+  focusRandomStage();
 }
 
 function editRandomWizardStep(step = 0) {
@@ -3420,6 +3502,11 @@ function renderResultsSummary() {
   const count = state.filteredGames.length;
   const label = count === 1 ? copy.resultsSingle : copy.resultsPlural;
   elements.resultsCount.textContent = `${count} ${label}`;
+  const action = formatTemplate(count === 1 ? copy.showFilterResult : copy.showFilterResults, { count });
+  if (elements.showFilterResults.textContent !== action) {
+    elements.showFilterResults.textContent = action;
+    if (elements.filtersDialog.open) elements.filterResultsStatus.textContent = action;
+  }
 }
 
 function renderActiveFilters() {
@@ -3887,12 +3974,10 @@ function drawRandomFromCurrentScope() {
   state.randomSelectionContext = null;
   state.currentRandomEntryIds = [];
   state.randomRevealState = "revealing";
+  elements.randomHistoryCard.open = false;
 
-  if (state.activePage !== "random") {
-    setActivePage("random");
-  } else {
-    render();
-  }
+  render();
+  focusRandomStage();
 
   state.randomRevealTimer = window.setTimeout(() => {
     state.randomRevealTimer = null;
@@ -3909,7 +3994,21 @@ function drawRandomFromCurrentScope() {
       state.randomRevealState = "idle";
     }
     render();
+    if (state.activePage === "random" && !state.activeDetailGameId) focusRandomStage();
   }, revealDuration);
+}
+
+function focusRandomStage() {
+  const heading = elements.randomPageContent.querySelector(".random-result-card [tabindex='-1']")
+    || elements.randomPageContent.querySelector("h3[tabindex='-1']");
+  if (!heading) return;
+  if (mobileLayout.matches) window.scrollTo({ top: 0, behavior: "instant" });
+  focusRandomHeading(heading);
+}
+
+function focusRandomHeading(heading) {
+  heading?.focus({ preventScroll: true });
+  heading?.scrollIntoView({ block: "nearest", behavior: "instant" });
 }
 
 function getAvailableRandomCandidates(excludedIds = []) {
@@ -3934,7 +4033,10 @@ function getWizardChoices(step) {
     ["", copy.wizardAnyWeight], ["light", copy.weightLight],
     ["medium-light,medium-heavy", copy.wizardMedium], ["heavy", copy.wizardHeavy]
   ];
-  return Array.from({ length: 5 }, (_, index) => [String(index + 1), formatTemplate(copy.wizardDrawCount, { count: index + 1 })]);
+  return Array.from({ length: 5 }, (_, index) => {
+    const count = index + 1;
+    return [String(count), formatTemplate(count === 1 ? copy.wizardDrawCountSingle : copy.wizardDrawCount, { count })];
+  });
 }
 
 function getWizardSelectedValue(step, candidateCount) {
@@ -3953,20 +4055,45 @@ function getWizardSelectedValue(step, candidateCount) {
 function setWizardChoice(step, value) {
   if (step === 0) setFilter("players", value);
   else if (step === 1 || step === 2) setFilter(step === 1 ? "duration" : "weight", value ? value.split(",") : []);
-  else setRandomDrawCount(Number(value));
+  else {
+    state.randomDrawCount = getRandomRouteDrawCount(value);
+    render();
+    writeRouteFromState();
+  }
 }
 
 function renderRandomWizard(candidateCount) {
   const copy = translations[state.language];
   const titles = [copy.wizardPlayers, copy.wizardTime, copy.wizardWeight, copy.wizardCount];
   const step = state.randomWizardStep;
+  const countLabel = formatTemplate(candidateCount === 1 ? copy.wizardSingleCandidate : copy.wizardCandidateCount, { count: candidateCount });
+  const selected = step < 4 ? getWizardSelectedValue(step, candidateCount) : null;
+  const view = elements.randomPageContent.firstElementChild;
+  const viewKey = `${state.language}:${step}`;
+  if (step < 4 && view?.dataset.wizardView === viewKey) {
+    view.querySelectorAll("[data-wizard-choice]").forEach((button) => {
+      const isSelected = button.dataset.wizardChoice === selected;
+      button.setAttribute("aria-pressed", String(isSelected));
+      if (step === 3) button.disabled = Number(button.dataset.wizardChoice) > Math.max(1, candidateCount);
+    });
+    const count = view.querySelector(".random-wizard__count");
+    if (count.textContent !== countLabel) count.textContent = countLabel;
+    const customPlayers = view.querySelector("[data-custom-players]");
+    const customValue = Number(selected) > PLAYER_COUNT_PRESETS ? selected : "";
+    if (customPlayers && customPlayers.dataset.customPlayerValue !== customValue) {
+      customPlayers.outerHTML = renderCustomPlayerCount("wizard-player-count");
+    }
+    return;
+  }
+
   const progress = step < 4 ? formatTemplate(copy.wizardProgress, { step: step + 1 }) : copy.wizardReviewTitle;
   const options = step < 4 ? getWizardChoices(step) : [];
-  const selected = step < 4 ? getWizardSelectedValue(step, candidateCount) : null;
   const answerMarkup = options.map(([value, label]) => `
-    <button class="random-wizard__option ${selected === value ? "is-selected" : ""}" type="button"
+    <button class="random-wizard__option" type="button"
       data-wizard-choice="${escapeAttribute(value)}" aria-pressed="${selected === value}"
-      ${step === 3 && Number(value) > Math.max(1, candidateCount) ? "disabled" : ""}>${escapeHtml(label)}</button>
+      ${step === 3 && Number(value) > Math.max(1, candidateCount) ? "disabled" : ""}>
+      ${iconMarkup("check", "random-wizard__mark")}<span>${escapeHtml(label)}</span>
+    </button>
   `).join("");
   const reviewMarkup = titles.map((title, index) => {
     const selectedValue = getWizardSelectedValue(index, candidateCount);
@@ -3979,31 +4106,27 @@ function renderRandomWizard(candidateCount) {
     </button>`;
   }).join("");
   elements.randomPageContent.innerHTML = `
-    <div class="random-stage__surface random-stage__surface--wizard">
-      <div class="random-wizard__progress" aria-label="${escapeAttribute(progress)}">
+    <div class="random-stage__surface random-stage__surface--wizard" data-wizard-view="${viewKey}">
+      <div class="random-wizard__progress" aria-hidden="true">
         ${titles.map((_, index) => `<span class="${index <= step ? "is-active" : ""}"></span>`).join("")}
       </div>
-      <p class="eyebrow">${escapeHtml(progress)}</p>
-      <h3>${escapeHtml(step < 4 ? titles[step] : copy.wizardReviewTitle)}</h3>
-      ${step === 4 ? `<p>${escapeHtml(copy.wizardReviewBody)}</p><div class="random-wizard__review">${reviewMarkup}</div>`
-        : `<div class="random-wizard__options">${answerMarkup}</div>`}
+      ${step < 4 ? `<p class="eyebrow" id="random-wizard-step">${escapeHtml(progress)}</p>` : ""}
+      <h3 tabindex="-1" ${step < 4 ? 'aria-describedby="random-wizard-step"' : ""}>${escapeHtml(step < 4 ? titles[step] : copy.wizardReviewTitle)}</h3>
+      ${step === 4 ? `<div class="random-wizard__review">${reviewMarkup}</div>`
+        : `<div class="random-wizard__options ${step === 0 ? "random-wizard__options--players" : ""}">${answerMarkup}</div>`}
       ${step === 0 ? renderCustomPlayerCount("wizard-player-count") : ""}
-      <p class="random-wizard__count" aria-live="polite">${escapeHtml(formatTemplate(copy.wizardCandidateCount, { count: candidateCount }))}</p>
+      <p class="random-wizard__count" role="status">${escapeHtml(countLabel)}</p>
       ${step === 4 && !candidateCount ? `<p class="random-wizard__warning">${escapeHtml(copy.wizardNoCandidates)}</p>` : ""}
       <div class="random-actions random-wizard__actions">
-        ${step > 0 ? `<button class="button button--ghost" type="button" data-wizard-back>${escapeHtml(copy.wizardBack)}</button>` : ""}
         ${step < 4 ? `<button class="button button--primary" type="button" data-wizard-next>${escapeHtml(step === 3 ? copy.wizardReviewAction : copy.wizardNext)}</button>`
-          : `<button class="button button--primary" type="button" data-wizard-draw ${candidateCount ? "" : "disabled"}>${escapeHtml(copy.randomAction)}</button>`}
+          : `<button class="button button--primary" type="button" data-wizard-draw ${candidateCount ? "" : "disabled"}>${renderIconLabel(copy.randomAction, "random")}</button>`}
+        ${step > 0 ? `<button class="button button--ghost" type="button" data-wizard-back>${escapeHtml(copy.wizardBack)}</button>` : ""}
         <button class="button button--ghost" type="button" data-wizard-reset>${escapeHtml(copy.wizardReset)}</button>
       </div>
     </div>
   `;
   elements.randomPageContent.querySelectorAll("[data-wizard-choice]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const value = button.dataset.wizardChoice;
-      setWizardChoice(step, value);
-      if (step === 0) elements.randomPageContent.querySelector(`[data-wizard-choice="${CSS.escape(value)}"]`)?.focus();
-    });
+    button.addEventListener("click", () => setWizardChoice(step, button.dataset.wizardChoice));
   });
   elements.randomPageContent.querySelectorAll("[data-wizard-edit]").forEach((button) => {
     button.addEventListener("click", () => setRandomWizardStep(Number(button.dataset.wizardEdit)));
@@ -4029,18 +4152,24 @@ function replaceRandomSlot(index, vetoCurrent = true) {
     state.currentRandomEntryIds[index] = null;
   }
   render();
+  focusRandomHeading(elements.randomPageContent.querySelector(`[data-random-slot="${index}"] [tabindex="-1"]`));
 }
 
 function renderRandomPage() {
   const copy = translations[state.language];
   const candidateCount = getAvailableRandomCandidates().length;
-  document.querySelector("#random-page-trigger").disabled = state.randomRevealState === "revealing" || state.randomWizardStep !== 4 || !candidateCount;
   const currentContext = buildRandomContext();
   const sourceLabel = currentContext.scope === "archive" ? copy.drawnFromArchive : copy.drawnFromBrowse;
+  elements.randomMobileSource.textContent = `${copy.navRandom} / ${sourceLabel}`;
+  const workspaceLabel = formatTemplate(copy.randomPageOpenWorkspace, { workspace: sourceLabel });
+  if (elements.randomBrowseAction.textContent !== workspaceLabel) {
+    elements.randomBrowseAction.innerHTML = renderIconLabel(workspaceLabel, "back");
+  }
+  const hasResults = state.randomSelection.length > 0;
+  elements.randomPanel.classList.toggle("has-results", hasResults);
+  elements.randomEditFilters.classList.toggle("hidden", !hasResults);
   const filtersSummary = getRandomSummary(currentContext.filtersSnapshot) || `<span class="chip">${escapeHtml(copy.anyOption)}</span>`;
   const isStale = state.randomLastAttemptContext && state.randomLastAttemptContext.signature !== currentContext.signature;
-  const maxDrawCount = getMaxRandomDrawCount(candidateCount);
-  const drawCount = getAllowedRandomDrawCount(candidateCount);
   elements.randomPageSummary.innerHTML = `
     <div class="random-summary__meta">
       <div class="random-summary__metric">
@@ -4051,28 +4180,17 @@ function renderRandomPage() {
         <span>${escapeHtml(copy.randomSummaryCandidates)}</span>
         <strong>${candidateCount}</strong>
       </div>
-      <label class="random-summary__metric random-summary__metric--control">
-        <span>${escapeHtml(copy.randomSummaryCount)}</span>
-        <select id="random-draw-count">
-          ${Array.from({ length: maxDrawCount }, (_, index) => index + 1)
-            .map((value) => `<option value="${value}" ${value === drawCount ? "selected" : ""}>${value}</option>`)
-            .join("")}
-        </select>
-      </label>
     </div>
     <div class="random-summary">${filtersSummary}</div>
     ${currentContext.scope === "archive" ? `<p class="random-summary__note">${escapeHtml(copy.randomArchiveScopeNote)}</p>` : ""}
     ${isStale ? `<p class="random-summary__note">${escapeHtml(copy.randomSummaryStale)}</p>` : ""}
   `;
-  elements.randomPageSummary.querySelector("#random-draw-count").addEventListener("change", (event) => {
-    setRandomDrawCount(Math.max(1, Math.min(maxDrawCount, Number(event.target.value) || 1)));
-  });
 
   if (state.randomRevealState === "revealing") {
     elements.randomPageContent.innerHTML = `
       <div class="random-stage__surface random-stage__surface--revealing">
         <p class="eyebrow">${escapeHtml(copy.randomPageRevealEyebrow)}</p>
-        <h3>${escapeHtml(copy.randomPageRevealTitle)}</h3>
+        <h3 tabindex="-1">${escapeHtml(copy.randomPageRevealTitle)}</h3>
         <p>${escapeHtml(copy.randomPageRevealBody)}</p>
         <div class="random-reveal">
           <span></span>
@@ -4094,25 +4212,27 @@ function renderRandomPage() {
   const selectionTitle = state.randomSelection.length === 1 ? copy.randomPageResultsTitleSingle : copy.randomPageResultsTitleMulti;
   elements.randomPageContent.innerHTML = `
     <div class="random-stage__surface random-stage__surface--result">
-      <p class="eyebrow">${escapeHtml(copy.randomPageResultsEyebrow)}</p>
-      <h3>${escapeHtml(selectionTitle)}</h3>
-      <p>${escapeHtml(copy.randomBody)}</p>
+      <header class="random-result-intro">
+        <p class="eyebrow">${escapeHtml(copy.randomPageResultsEyebrow)}</p>
+        <h3>${escapeHtml(selectionTitle)}</h3>
+        <p>${escapeHtml(copy.randomBody)}</p>
+      </header>
       <div class="random-result-list">
         ${state.randomSelection
           .map((game, index) => {
-            if (!game) return `<article class="random-result-card random-result-card--empty">
-              <p>${escapeHtml(copy.wizardEmptySlot)}</p>
+            if (!game) return `<article class="random-result-card random-result-card--empty" data-random-slot="${index}">
+              <p tabindex="-1">${escapeHtml(copy.wizardEmptySlot)}</p>
               <div class="random-actions"><button class="button button--ghost" type="button" data-random-slot-retry="${index}" ${getRandomReplacementCandidates(index).length ? "" : "disabled"}>${escapeHtml(copy.wizardTryReplacement)}</button></div>
             </article>`;
             const displayName = getDisplayName(game);
             const description = getGameContent(game, "summary");
             return `
-              <article class="random-result-card">
+              <article class="random-result-card" data-random-slot="${index}">
                 <div class="random-result-card__header">
                   <div class="random-result-card__cover" id="random-result-cover-${index}"></div>
                   <div class="random-result-card__heading">
                     <div class="random-result-card__title-row">
-                      <h4>${escapeHtml(displayName)}</h4>
+                      <h4 tabindex="-1">${escapeHtml(displayName)}</h4>
                       <span class="random-score">${escapeHtml(copy.randomScoreLabel)}: ${escapeHtml(formatGameScore(game))}</span>
                     </div>
                     <p class="random-result__subtitle">${escapeHtml(buildDetailSubtitle(game))}</p>
@@ -4139,7 +4259,7 @@ function renderRandomPage() {
       </div>
       <div class="random-actions">
         <button class="button button--ghost" id="random-page-reroll" type="button" ${candidateCount ? "" : "disabled"}>${escapeHtml(copy.reroll)}</button>
-        <button class="button button--ghost" data-random-edit type="button">${escapeHtml(copy.wizardEdit)}</button>
+        <button class="button button--ghost random-edit-desktop" data-random-edit type="button">${escapeHtml(copy.wizardEdit)}</button>
         <button class="button button--ghost" data-random-reset type="button">${escapeHtml(copy.wizardReset)}</button>
       </div>
       ${state.randomVetoedIds.length ? `<div class="random-wizard__vetoes"><h4>${escapeHtml(copy.wizardVetoed)}</h4><div class="random-actions">${state.randomVetoedIds.map((id) => {
@@ -4164,6 +4284,8 @@ function renderRandomPage() {
     button.addEventListener("click", () => {
       state.randomVetoedIds = state.randomVetoedIds.filter((id) => id !== Number(button.dataset.randomUndoVeto));
       render();
+      const nextControl = elements.randomPageContent.querySelector("[data-random-undo-veto], [data-random-slot-retry]:not(:disabled)");
+      focusRandomHeading(nextControl || elements.randomPageContent.querySelector(".random-result-card [tabindex='-1']"));
     });
   });
   elements.randomPageContent.querySelectorAll("[data-random-result-details]").forEach((button) => {
@@ -4177,10 +4299,12 @@ function renderRandomPage() {
 
 function renderRandomHistory() {
   const copy = translations[state.language];
+  elements.randomHistoryCard.classList.toggle("hidden", !state.randomHistory.length);
   if (!state.randomHistory.length) {
-    elements.randomPageHistory.innerHTML = `<p class="random-history-empty">${escapeHtml(copy.randomHistoryEmpty)}</p>`;
     return;
   }
+  const count = state.randomHistory.length;
+  elements.randomHistoryCount.textContent = formatTemplate(count === 1 ? copy.wizardDrawCountSingle : copy.wizardDrawCount, { count });
 
   elements.randomPageHistory.innerHTML = `
     <div class="random-history-list">
